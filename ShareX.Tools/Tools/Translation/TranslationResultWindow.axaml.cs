@@ -9,7 +9,7 @@ using ShareX.AvaloniaUI.Theming;
 using System;
 using System.Net;
 using System.Net.Http;
-using System.Text;
+using System.Text.Json;
 using System.Threading.Tasks;
 
 namespace ShareX.Tools;
@@ -32,6 +32,9 @@ public partial class TranslationResultWindow : Window
     private Button _closeBtn = null!;
     private TextBlock _status = null!;
 
+    // 下拉框索引 → 语言代码（英文 / 中文 / 日文）
+    private static readonly string[] TargetLanguages = { "en", "zh-CN", "ja" };
+
     public TranslationResultWindow() : this(string.Empty)
     {
     }
@@ -42,7 +45,7 @@ public partial class TranslationResultWindow : Window
         InitializeComponent();
         RequestedThemeVariant = ThemeManager.GetCurrentTheme();
 
-        // 用 FindControl 显式查找，避免字段生成差异导致空引用
+        // 用 FindControl 显式查找，避免 XAML 字段生成差异导致空引用
         _sourceBox = this.FindControl<TextBox>("SourceTextBox") ?? new TextBox();
         _resultBox = this.FindControl<TextBox>("ResultTextBox") ?? new TextBox();
         _langCombo = this.FindControl<ComboBox>("TargetLangCombo") ?? new ComboBox();
@@ -61,10 +64,18 @@ public partial class TranslationResultWindow : Window
 
         Opened += async (_, _) =>
         {
-            if (!string.IsNullOrWhiteSpace(_sourceText))
+            if (string.IsNullOrWhiteSpace(_sourceText)) return;
+
+            // 首次打开按源语言自动选择互译目标：中→日、日→中、英→中
+            // 之后仍可用下拉框手动切换并点「翻译」重翻
+            _langCombo.SelectedIndex = DetectLanguage(_sourceText) switch
             {
-                await TranslateAsync();
-            }
+                "ja" => 1,     // 中文
+                "zh-CN" => 2,  // 日文
+                _ => 1         // 中文
+            };
+
+            await TranslateAsync();
         };
     }
 
@@ -82,6 +93,9 @@ public partial class TranslationResultWindow : Window
         return new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(20) };
     }
 
+    /// <summary>
+    /// 依据字符范围粗略判断源语言：含假名视为日文，仅汉字视为中文，其余视为英文。
+    /// </summary>
     private static string DetectLanguage(string text)
     {
         bool hasChinese = false;
@@ -100,12 +114,9 @@ public partial class TranslationResultWindow : Window
     {
         if (string.IsNullOrWhiteSpace(_sourceText)) return;
 
-        string target = _langCombo.SelectedIndex switch
-        {
-            0 => "en",
-            2 => "ja",
-            _ => "zh-CN"
-        };
+        int idx = _langCombo.SelectedIndex;
+        if (idx < 0 || idx >= TargetLanguages.Length) idx = 0;
+        string target = TargetLanguages[idx];
         string source = DetectLanguage(_sourceText);
         if (source == target) target = source == "en" ? "zh-CN" : "en";
 
@@ -120,12 +131,15 @@ public partial class TranslationResultWindow : Window
             string url = $"https://api.mymemory.translated.net/get?q={Uri.EscapeDataString(_sourceText)}&langpair={source}|{target}";
             string json = await HttpClient.GetStringAsync(url);
 
-            string? translated = ExtractJsonString(json, "translatedText");
-            if (string.IsNullOrEmpty(translated))
+            // 必须用 JsonDocument 反序列化：\uXXXX、\n、代理对等转义会自动还原为真实字符。
+            // 早期版本手写截取字符串，导致 \u30b9 之类被当作字面文本显示（乱码）。
+            string? translated = ExtractTranslatedText(json);
+            if (string.IsNullOrWhiteSpace(translated))
             {
                 throw new Exception("翻译服务未返回有效结果");
             }
-            translated = translated.Replace("\\n", "\n").Replace("\\\"", "\"").Replace("\\/", "/");
+            // MyMemory 偶尔把撇号等编码为 HTML 实体
+            translated = WebUtility.HtmlDecode(translated);
 
             _translatedText = translated;
             Dispatcher.UIThread.Post(() =>
@@ -145,29 +159,33 @@ public partial class TranslationResultWindow : Window
         }
     }
 
-    private static string? ExtractJsonString(string json, string key)
+    /// <summary>
+    /// 从 MyMemory 响应 JSON 中取出 responseData.translatedText。
+    /// 使用 JsonDocument 而非手工截取，确保 \uXXXX 转义被正确解码。
+    /// </summary>
+    private static string? ExtractTranslatedText(string json)
     {
-        string marker = "\"" + key + "\"";
-        int idx = json.IndexOf(marker, StringComparison.OrdinalIgnoreCase);
-        if (idx < 0) return null;
-        int colon = json.IndexOf(':', idx + marker.Length);
-        if (colon < 0) return null;
-        int start = json.IndexOf('"', colon + 1);
-        if (start < 0) return null;
-        StringBuilder sb = new StringBuilder();
-        for (int i = start + 1; i < json.Length; i++)
+        using JsonDocument doc = JsonDocument.Parse(json);
+        JsonElement root = doc.RootElement;
+
+        if (root.TryGetProperty("responseStatus", out JsonElement status)
+            && status.ValueKind == JsonValueKind.Number
+            && status.GetInt32() != 200)
         {
-            char c = json[i];
-            if (c == '\\' && i + 1 < json.Length)
-            {
-                sb.Append(c).Append(json[i + 1]);
-                i++;
-                continue;
-            }
-            if (c == '"') break;
-            sb.Append(c);
+            string? detail = root.TryGetProperty("responseDetails", out JsonElement d)
+                && d.ValueKind == JsonValueKind.String ? d.GetString() : null;
+            throw new Exception(string.IsNullOrWhiteSpace(detail)
+                ? $"翻译服务返回状态 {status.GetInt32()}"
+                : detail!);
         }
-        return sb.ToString();
+
+        if (root.TryGetProperty("responseData", out JsonElement data)
+            && data.TryGetProperty("translatedText", out JsonElement t)
+            && t.ValueKind == JsonValueKind.String)
+        {
+            return t.GetString();
+        }
+        return null;
     }
 
     private async void OnTranslateClick(object? sender, RoutedEventArgs e) => await TranslateAsync();

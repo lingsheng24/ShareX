@@ -94,7 +94,7 @@ public partial class ActionsToolbarWindow : Window
             Interval = TimeSpan.FromMilliseconds(AutoHideTickMs)
         };
         _autoHideTimer.Tick += OnAutoHideTick;
-        _autoHideTimer.Start();
+        // 延迟到 OnOpened（窗口位置恢复完成）后再 Start，否则会记录到默认位置
     }
 
     private void SetAutoHideEnabled(bool enabled)
@@ -105,11 +105,15 @@ public partial class ActionsToolbarWindow : Window
             {
                 InitAutoHide();
             }
-            else
+            Screen? screen = Screens.ScreenFromPoint(Position) ?? Screens.Primary;
+            double scale = screen?.Scaling ?? 1;
+            _expandedPosition = new Point(Position.X / scale, Position.Y / scale);
+            if (screen != null)
             {
-                _autoHideTimer.Start();
+                _dockEdge = DetermineEdge(screen.WorkingArea, PixelSize.FromSize(ClientSize, scale));
             }
-            _expandedPosition = null;
+            _lastNearTime = DateTime.Now;
+            _autoHideTimer?.Start();
         }
         else
         {
@@ -151,19 +155,13 @@ public partial class ActionsToolbarWindow : Window
     {
         DrawingPoint cursor = CaptureHelpers.GetCursorPosition();
         int zone = ApplicationState.Settings.ActionsToolbarAutoHideHotZone;
-        int x = cursor.X, y = cursor.Y;
-        // 基于工作栏当前位置判定热区，而非屏幕边缘，避免收起后被任务栏挡住无法触发
-        switch (_dockEdge)
-        {
-            case HotkeyEdge.Top:
-                return y <= Position.Y + zone + 8 && x >= Position.X - 20 && x <= Position.X + (int)(ClientSize.Width * (Screens.Primary?.Scaling ?? 1)) + 20;
-            case HotkeyEdge.Bottom:
-                return y >= Position.Y - zone && x >= Position.X - 20 && x <= Position.X + (int)(ClientSize.Width * (Screens.Primary?.Scaling ?? 1)) + 20;
-            case HotkeyEdge.Left:
-                return x <= Position.X + zone + 8 && y >= Position.Y - 20 && y <= Position.Y + (int)(ClientSize.Height * (Screens.Primary?.Scaling ?? 1)) + 20;
-            default:
-                return x >= Position.X - zone && y >= Position.Y - 20 && y <= Position.Y + (int)(ClientSize.Height * (Screens.Primary?.Scaling ?? 1)) + 20;
-        }
+        double scale = Screens.Primary?.Scaling ?? 1;
+        int w = (int)(ClientSize.Width * scale);
+        int h = (int)(ClientSize.Height * scale);
+        // 以工作栏当前矩形向外扩展 zone 像素作为热区。
+        // 不依赖 _dockEdge：收起后 Position 可能位于屏幕外（负坐标），按边分支判定会失效。
+        return cursor.X >= Position.X - zone && cursor.X <= Position.X + w + zone
+            && cursor.Y >= Position.Y - zone && cursor.Y <= Position.Y + h + zone;
     }
 
     private PixelPoint GetCollapsedPosition(PixelRect area, PixelSize size)
@@ -446,6 +444,20 @@ public partial class ActionsToolbarWindow : Window
         _positionReady = true;
         ClampAndSavePosition();
         Activate();
+
+        // 位置就绪后再初始化自动隐藏状态并启动定时器，避免竞态
+        if (ApplicationState.Settings.ActionsToolbarAutoHide && _autoHideTimer != null)
+        {
+            Screen? screen = Screens.ScreenFromPoint(Position) ?? Screens.Primary;
+            double scale = screen?.Scaling ?? 1;
+            _expandedPosition = new Point(Position.X / scale, Position.Y / scale);
+            if (screen != null)
+            {
+                _dockEdge = DetermineEdge(screen.WorkingArea, PixelSize.FromSize(ClientSize, scale));
+            }
+            _lastNearTime = DateTime.Now;
+            _autoHideTimer.Start();
+        }
     }
 
     private void RestorePosition()
