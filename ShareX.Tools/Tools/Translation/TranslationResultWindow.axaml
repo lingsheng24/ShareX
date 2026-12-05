@@ -1,0 +1,41 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        mc:Ignorable="d" d:DesignWidth="720" d:DesignHeight="560"
+        x:Class="ShareX.Tools.TranslationResultWindow"
+        Title="截图翻译"
+        Width="720"
+        Height="560"
+        MinWidth="480"
+        MinHeight="360"
+        WindowStartupLocation="CenterScreen">
+
+    <Grid Background="{DynamicResource ShareX.Brush.Background.Main}" Margin="16" RowDefinitions="Auto,Auto,*,Auto" RowSpacing="12">
+        <TextBlock Grid.Row="0" Text="原文 (OCR 识别)" FontWeight="SemiBold"
+                   Foreground="{DynamicResource ShareX.Brush.Text.Secondary}"/>
+        <TextBox Grid.Row="1" Name="SourceTextBox" IsReadOnly="True" TextWrapping="Wrap"
+                 AcceptsReturn="True" Height="120" FontSize="14"/>
+
+        <Grid Grid.Row="2" RowDefinitions="Auto,*" RowSpacing="8">
+            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="12">
+                <TextBlock Text="译文" FontWeight="SemiBold" VerticalAlignment="Center"
+                           Foreground="{DynamicResource ShareX.Brush.Text.Secondary}"/>
+                <ComboBox Name="TargetLangCombo" Grid.Column="1" Width="130" SelectedIndex="0">
+                    <ComboBoxItem>英文</ComboBoxItem>
+                    <ComboBoxItem>中文</ComboBoxItem>
+                    <ComboBoxItem>日文</ComboBoxItem>
+                </ComboBox>
+                <Button Name="TranslateButton" Grid.Column="2" Content="翻译" Padding="18,6"/>
+            </Grid>
+            <TextBox Grid.Row="1" Name="ResultTextBox" IsReadOnly="True" TextWrapping="Wrap"
+                     AcceptsReturn="True" FontSize="16"/>
+        </Grid>
+
+        <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10">
+            <TextBlock Name="StatusText" VerticalAlignment="Center" Foreground="{DynamicResource ShareX.Brush.Text.Secondary}"/>
+            <Button Name="CopyButton" Content="复制译文" Padding="16,6"/>
+            <Button Name="CloseButton" Content="关闭" Padding="16,6"/>
+        </StackPanel>
+    </Grid>
+</Window>

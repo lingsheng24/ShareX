@@ -376,7 +376,7 @@ namespace ShareX
         AnimatedGifTrimmer,
         // Custom: 截图翻译（调用 OverTranslate，中英日互译）
         [Category(EnumExtensions.HotkeyType_Category_Tools)]
-        [Description("截图翻译 (OverTranslate)")]
+        [Description("截图翻译 (中英日互译)")]
         ScreenshotTranslate
     }
 

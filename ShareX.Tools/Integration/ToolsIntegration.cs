@@ -268,6 +268,14 @@ public static class ToolsIntegration
         Show(() => new VideoThumbnailerWindow(ffmpegPath, options, thumbnailsTaken));
     }
 
+    /// <summary>
+    /// 显示截图翻译结果窗口（自定义功能）。
+    /// </summary>
+    public static void ShowTranslationResultWindow(string sourceText)
+    {
+        Show(() => new TranslationResultWindow(sourceText));
+    }
+
     private static void Show(Func<Avalonia.Controls.Window> windowFactory)
     {
         AvaloniaBootstrapper.EnsureInitialized();

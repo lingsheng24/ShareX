@@ -42,6 +42,7 @@ using ShareX.UploadersLib.SharingServices;
 using SkiaSharp;
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Linq;
@@ -75,40 +76,32 @@ namespace ShareX
             await ExecuteJob(taskSettings, taskSettings.Job);
         }
 
-        // ===== 自定义：截图翻译（调用 OverTranslate 的 Ctrl+Alt+A 热键） =====
-        private const string OverTranslatePath = @"D:\Green Portable Edition\OverTranslate\OverTranslate.exe";
-        private const byte VK_CONTROL = 0x11;
-        private const byte VK_MENU = 0x12;
-        private const byte VK_A = 0x41;
-        private const uint KEYEVENTF_KEYUP = 0x0002;
-
-        [DllImport("user32.dll")]
-        private static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, UIntPtr dwExtraInfo);
-
+        // ===== 自定义：截图翻译（ShareX 内置 OCR + 在线翻译，无外部依赖） =====
         /// <summary>
-        /// 启动（如未运行）OverTranslate，并发送 Ctrl+Alt+A 触发截图翻译。
+        /// 框选截图 → 内置 PaddleOCR 识别 → 打开翻译结果窗口（中英日互译）。
         /// </summary>
-        private static void StartScreenshotTranslate()
+        private static async Task StartScreenshotTranslate(TaskSettings taskSettings)
         {
-            bool running = Process.GetProcessesByName("OverTranslate").Length > 0;
-            if (!running && File.Exists(OverTranslatePath))
+            if (taskSettings == null) taskSettings = TaskSettings.GetDefaultTaskSettings();
+
+            Bitmap bmp;
+            try
             {
-                ProcessStartInfo psi = new ProcessStartInfo(OverTranslatePath)
-                {
-                    WorkingDirectory = Path.GetDirectoryName(OverTranslatePath),
-                    UseShellExecute = true
-                };
-                Process.Start(psi);
-                Thread.Sleep(1200);
+                bmp = await RegionCaptureTasks.GetRegionImageAsync(taskSettings.CaptureSettings.RegionCaptureOptions);
+            }
+            catch
+            {
+                return; // 用户取消框选
             }
 
-            keybd_event(VK_CONTROL, 0, 0, UIntPtr.Zero);
-            keybd_event(VK_MENU, 0, 0, UIntPtr.Zero);
-            keybd_event(VK_A, 0, 0, UIntPtr.Zero);
-            Thread.Sleep(50);
-            keybd_event(VK_A, 0, KEYEVENTF_KEYUP, UIntPtr.Zero);
-            keybd_event(VK_MENU, 0, KEYEVENTF_KEYUP, UIntPtr.Zero);
-            keybd_event(VK_CONTROL, 0, KEYEVENTF_KEYUP, UIntPtr.Zero);
+            if (bmp == null) return;
+
+            using (bmp)
+            {
+                string text = await OCRHelper.OCR(bmp);
+                DebugHelper.WriteLine("截图翻译 OCR 结果: " + text);
+                ToolsIntegration.ShowTranslationResultWindow(text);
+            }
         }
 
         public static async Task ExecuteJob(TaskSettings taskSettings, HotkeyType job, string filePath = null)
@@ -378,7 +371,7 @@ namespace ShareX
                     }
                     break;
                 case HotkeyType.ScreenshotTranslate:
-                    StartScreenshotTranslate();
+                    await StartScreenshotTranslate(safeTaskSettings);
                     break;
                 case HotkeyType.QRCode:
                     if (!string.IsNullOrEmpty(filePath))
