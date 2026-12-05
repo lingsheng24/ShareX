@@ -306,6 +306,15 @@ namespace ShareX
 
         public bool ActionsToolbarStayTopMost = true;
 
+        // 自定义：贴边自动隐藏（鼠标靠近屏幕边缘滑出，离开后自动收起）
+        public bool ActionsToolbarAutoHide = true;
+
+        public int ActionsToolbarAutoHideEdge = 8;      // 收起时露出工作栏的像素数
+
+        public int ActionsToolbarAutoHideHotZone = 40;  // 鼠标触发滑出的边缘热区宽度
+
+        public int ActionsToolbarAutoHideDelay = 800;   // 鼠标离开后开始收起的毫秒数
+
         #endregion Actions toolbar
 
         #region Color Picker Form

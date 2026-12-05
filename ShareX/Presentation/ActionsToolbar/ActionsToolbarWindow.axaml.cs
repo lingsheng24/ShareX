@@ -48,12 +48,24 @@ public partial class ActionsToolbarWindow : Window
     private bool _adjustingPosition;
     private bool _closing;
 
+    // ===== 自定义：贴边自动隐藏状态 =====
+    private DispatcherTimer _autoHideTimer;
+    private Point? _expandedPosition;       // 展开时的位置（逻辑像素）
+    private bool _autoHideCollapsed;
+    private bool _autoHideAnimating;
+    private DateTime _lastNearTime;
+    private HotkeyEdge _dockEdge = HotkeyEdge.Bottom;
+    private const int AutoHideTickMs = 60;
+
+    private enum HotkeyEdge { Top, Bottom, Left, Right }
+
     public ActionsToolbarWindow()
     {
         InitializeComponent();
         RequestedThemeVariant = ThemeManager.GetCurrentTheme();
         Topmost = ApplicationState.Settings.ActionsToolbarStayTopMost;
         ApplicationState.Settings.ActionsToolbarList ??= [];
+        InitAutoHide();
 
         ToolTip.SetTip(TitleHandle, Strings.ActionsToolbarWindow_Tip);
         ToolTip.SetPlacement(TitleHandle, PlacementMode.Top);
@@ -67,6 +79,168 @@ public partial class ActionsToolbarWindow : Window
         Opened += OnOpened;
         PositionChanged += OnPositionChanged;
         Closed += (_, _) => _closing = true;
+    }
+
+    // ===== 自定义：贴边自动隐藏实现 =====
+    private void InitAutoHide()
+    {
+        if (!ApplicationState.Settings.ActionsToolbarAutoHide)
+        {
+            return;
+        }
+
+        _autoHideTimer = new DispatcherTimer
+        {
+            Interval = TimeSpan.FromMilliseconds(AutoHideTickMs)
+        };
+        _autoHideTimer.Tick += OnAutoHideTick;
+        _autoHideTimer.Start();
+    }
+
+    private void SetAutoHideEnabled(bool enabled)
+    {
+        if (enabled)
+        {
+            if (_autoHideTimer == null)
+            {
+                InitAutoHide();
+            }
+            else
+            {
+                _autoHideTimer.Start();
+            }
+            _expandedPosition = null;
+        }
+        else
+        {
+            _autoHideTimer?.Stop();
+            // 恢复到展开位置
+            if (_autoHideCollapsed && _expandedPosition is Point p)
+            {
+                Position = PixelPointFromLogical(p);
+                ApplicationState.Settings.ActionsToolbarPosition = new DrawingPoint((int)p.X, (int)p.Y);
+            }
+            _autoHideCollapsed = false;
+        }
+    }
+
+    private PixelPoint PixelPointFromLogical(Point p)
+    {
+        Screen screen = Screens.ScreenFromPoint(Position) ?? Screens.Primary;
+        double scale = screen?.Scaling ?? 1;
+        return new PixelPoint((int)(p.X * scale), (int)(p.Y * scale));
+    }
+
+    private HotkeyEdge DetermineEdge(PixelRect area, PixelSize size)
+    {
+        // 根据工作栏中心相对屏幕各边的距离，判定停靠边
+        int cx = Position.X + size.Width / 2;
+        int cy = Position.Y + size.Height / 2;
+        int dLeft = cx - area.X;
+        int dRight = area.Right - cx;
+        int dTop = cy - area.Y;
+        int dBottom = area.Bottom - cy;
+        int min = Math.Min(Math.Min(dLeft, dRight), Math.Min(dTop, dBottom));
+        if (min == dBottom) return HotkeyEdge.Bottom;
+        if (min == dTop) return HotkeyEdge.Top;
+        if (min == dLeft) return HotkeyEdge.Left;
+        return HotkeyEdge.Right;
+    }
+
+    private bool CursorNearEdge(Screen screen, PixelRect area)
+    {
+        DrawingPoint cursor = CaptureHelpers.GetCursorPosition();
+        int zone = ApplicationState.Settings.ActionsToolbarAutoHideHotZone;
+        int x = cursor.X, y = cursor.Y;
+        switch (_dockEdge)
+        {
+            case HotkeyEdge.Top: return y <= area.Y + zone && x >= area.X && x <= area.Right;
+            case HotkeyEdge.Bottom: return y >= area.Bottom - zone && x >= area.X && x <= area.Right;
+            case HotkeyEdge.Left: return x <= area.X + zone && y >= area.Y && y <= area.Bottom;
+            default: return x >= area.Right - zone && y >= area.Y && y <= area.Bottom;
+        }
+    }
+
+    private PixelPoint GetCollapsedPosition(Screen screen, PixelRect area, PixelSize size)
+    {
+        int exposed = ApplicationState.Settings.ActionsToolbarAutoHideEdge;
+        switch (_dockEdge)
+        {
+            case HotkeyEdge.Top: return new PixelPoint(Position.X, area.Y - size.Height + exposed);
+            case HotkeyEdge.Left: return new PixelPoint(area.X - size.Width + exposed, Position.Y);
+            case HotkeyEdge.Right: return new PixelPoint(area.Right - exposed, Position.Y);
+            default: return new PixelPoint(Position.X, area.Bottom - exposed);
+        }
+    }
+
+    private void AnimateTo(PixelPoint target, Action onDone)
+    {
+        if (_autoHideAnimating) return;
+        _autoHideAnimating = true;
+        PixelPoint start = Position;
+        const int steps = 8;
+        int i = 0;
+        DispatcherTimer anim = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
+        anim.Tick += (_, _) =>
+        {
+            i++;
+            double k = (double)i / steps;
+            int x = (int)(start.X + (target.X - start.X) * k);
+            int y = (int)(start.Y + (target.Y - start.Y) * k);
+            _adjustingPosition = true;
+            Position = new PixelPoint(x, y);
+            _adjustingPosition = false;
+            if (i >= steps)
+            {
+                anim.Stop();
+                _autoHideAnimating = false;
+                onDone?.Invoke();
+            }
+        };
+        anim.Start();
+    }
+
+    private void OnAutoHideTick(object sender, EventArgs e)
+    {
+        if (_closing || !ApplicationState.Settings.ActionsToolbarAutoHide || _autoHideAnimating)
+        {
+            return;
+        }
+
+        Screen screen = Screens.ScreenFromPoint(Position) ?? Screens.Primary;
+        if (screen == null) return;
+        PixelRect area = screen.WorkingArea;
+        PixelSize size = PixelSize.FromSize(ClientSize, screen.Scaling);
+
+        // 用户手动拖动时重新记录展开位置与停靠边
+        if (!_autoHideCollapsed && !_adjustingPosition)
+        {
+            _expandedPosition = new Point(Position.X / screen.Scaling, Position.Y / screen.Scaling);
+            _dockEdge = DetermineEdge(area, size);
+        }
+
+        bool near = CursorNearEdge(screen, area);
+        if (near)
+        {
+            _lastNearTime = DateTime.Now;
+            if (_autoHideCollapsed && _expandedPosition is Point p)
+            {
+                PixelPoint target = PixelPointFromLogical(p);
+                _autoHideCollapsed = false;
+                AnimateTo(target, null);
+            }
+        }
+        else if (!_autoHideCollapsed)
+        {
+            double delay = ApplicationState.Settings.ActionsToolbarAutoHideDelay;
+            if ((DateTime.Now - _lastNearTime).TotalMilliseconds >= delay)
+            {
+                _expandedPosition = new Point(Position.X / screen.Scaling, Position.Y / screen.Scaling);
+                PixelPoint collapsed = GetCollapsedPosition(screen, area, size);
+                _autoHideCollapsed = true;
+                AnimateTo(collapsed, null);
+            }
+        }
     }
 
     internal void RefreshToolbar()
@@ -184,6 +358,20 @@ public partial class ActionsToolbarWindow : Window
         };
         menu.Items.Add(stayTopmost);
 
+        MenuItem autoHide = new()
+        {
+            Header = "贴边自动隐藏",
+            ToggleType = MenuItemToggleType.CheckBox,
+            IsChecked = ApplicationState.Settings.ActionsToolbarAutoHide
+        };
+        autoHide.Click += (_, _) =>
+        {
+            ApplicationState.Settings.ActionsToolbarAutoHide = autoHide.IsChecked;
+            SetAutoHideEnabled(autoHide.IsChecked);
+            SaveSettings();
+        };
+        menu.Items.Add(autoHide);
+
         MenuItem runAtStartup = new()
         {
             Header = Strings.ActionsToolbarWindow_OpenAtStartup,
@@ -291,6 +479,12 @@ public partial class ActionsToolbarWindow : Window
     private void ClampAndSavePosition()
     {
         if (!_positionReady || _adjustingPosition)
+        {
+            return;
+        }
+
+        // 自动隐藏收起时窗口故意露出屏幕边缘，跳过位置钳制
+        if (_autoHideCollapsed || _autoHideAnimating)
         {
             return;
         }

@@ -75,6 +75,42 @@ namespace ShareX
             await ExecuteJob(taskSettings, taskSettings.Job);
         }
 
+        // ===== 自定义：截图翻译（调用 OverTranslate 的 Ctrl+Alt+A 热键） =====
+        private const string OverTranslatePath = @"D:\Green Portable Edition\OverTranslate\OverTranslate.exe";
+        private const byte VK_CONTROL = 0x11;
+        private const byte VK_MENU = 0x12;
+        private const byte VK_A = 0x41;
+        private const uint KEYEVENTF_KEYUP = 0x0002;
+
+        [DllImport("user32.dll")]
+        private static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, UIntPtr dwExtraInfo);
+
+        /// <summary>
+        /// 启动（如未运行）OverTranslate，并发送 Ctrl+Alt+A 触发截图翻译。
+        /// </summary>
+        private static void StartScreenshotTranslate()
+        {
+            bool running = Process.GetProcessesByName("OverTranslate").Length > 0;
+            if (!running && File.Exists(OverTranslatePath))
+            {
+                ProcessStartInfo psi = new ProcessStartInfo(OverTranslatePath)
+                {
+                    WorkingDirectory = Path.GetDirectoryName(OverTranslatePath),
+                    UseShellExecute = true
+                };
+                Process.Start(psi);
+                Thread.Sleep(1200);
+            }
+
+            keybd_event(VK_CONTROL, 0, 0, UIntPtr.Zero);
+            keybd_event(VK_MENU, 0, 0, UIntPtr.Zero);
+            keybd_event(VK_A, 0, 0, UIntPtr.Zero);
+            Thread.Sleep(50);
+            keybd_event(VK_A, 0, KEYEVENTF_KEYUP, UIntPtr.Zero);
+            keybd_event(VK_MENU, 0, KEYEVENTF_KEYUP, UIntPtr.Zero);
+            keybd_event(VK_CONTROL, 0, KEYEVENTF_KEYUP, UIntPtr.Zero);
+        }
+
         public static async Task ExecuteJob(TaskSettings taskSettings, HotkeyType job, string filePath = null)
         {
             if (job == HotkeyType.None) return;
@@ -340,6 +376,9 @@ namespace ShareX
                     {
                         await OCRImage(safeTaskSettings);
                     }
+                    break;
+                case HotkeyType.ScreenshotTranslate:
+                    StartScreenshotTranslate();
                     break;
                 case HotkeyType.QRCode:
                     if (!string.IsNullOrEmpty(filePath))
@@ -2476,6 +2515,7 @@ namespace ShareX
             return hotkeyType switch
             {
                 HotkeyType.None => AppIcons.CircleDashed,
+                HotkeyType.ScreenshotTranslate => AppIcons.Language,
 
                 // Upload
                 HotkeyType.FileUpload => AppIcons.FileUpload,
