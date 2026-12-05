@@ -332,6 +332,5 @@ ASALocalRun/
 Output/
 APIKeysLocal.cs
 ResXManager.config.xml
-.claude/skillspublish-tmp/
-publish-tmp/
+.claude/skills
 publish-tmp/
