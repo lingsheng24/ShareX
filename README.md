@@ -1,4 +1,4 @@
-# ShareX 22.6.0（简体中文）
+# ShareX 22.5.1（简体中文）
 
 **简体中文** | [English](README.en.md)
 
@@ -6,7 +6,7 @@
 
 - 上游项目：[ShareX/ShareX](https://github.com/ShareX/ShareX)
 - 源码基线：官方主分支 **22.5.0**
-- 版本号：**22.6.0**（程序内部 `ProductVersion` 与发布标识一致）
+- 版本号：**22.5.1**（程序内部 `ProductVersion` 与发布标识一致）
 - 许可证：GPL-3.0
 
 ---
@@ -57,7 +57,7 @@
 | v1.0 | 工作栏贴边自动隐藏；内置截图翻译（框选 → 本地 OCR → 在线互译 → 结果窗口） |
 | v1.1 | 修复中↔日译文显示为 `\u30b9\u30bf…` 转义乱码（改用 `System.Text.Json` 反序列化）；修复顶部停靠时贴边收起后鼠标靠近无法唤出；目标语言改为按源语言自动互译 |
 | 22.6.0 | 版本号改为 22.6.0 并以 .NET 11 SDK 重新编译，程序内部版本同步；安装界面新增简体中文（含任务描述与卸载提示）；发布包剔除调试符号与个人配置 |
-| 22.6.0（交互修正） | 自动隐藏从「靠近热区即弹出」改为「仅鼠标落在工具栏可见区域时弹出」（收起后以露出的细条为触发区）；原热区判定改为可选，右键菜单「靠近热区弹出」或 `ActionsToolbarAutoHideHotZoneEnabled` 可开启 |
+| 22.5.1 | 自动隐藏从「靠近热区即弹出」改为「仅鼠标落在工具栏可见区域时弹出」（收起后以露出的细条为触发区）；原热区判定改为可选，右键菜单「靠近热区弹出」或 `ActionsToolbarAutoHideHotZoneEnabled` 可开启；按补丁版本递增规则发布 |
 
 ---
 
@@ -65,11 +65,11 @@
 
 发布页：<https://gitcode.com/JinFengjian/sharex-enhanced/releases>
 
-当前版本 `v22.6.0` 提供安装包：
+当前版本 `v22.5.1` 提供安装包：
 
-- 文件名：`ShareX-22.6.0-setup-x64.exe`
-- 大小：168,141,133 字节（约 160.4 MB）
-- SHA256：`676da7b95ef610ded03cf1526fef3ff0f15fc14ff4337fb4e2fbc0d3c23dd956`
+- 文件名：`ShareX-22.5.1-setup-x64.exe`
+- 大小：168,152,479 字节（约 160.4 MB）
+- SHA256：`d1961ed1c6fe1e1430b70234f3c87fa8c88239313291aeec8f1a40225250404d`
 
 安装说明：
 
@@ -79,7 +79,7 @@
 4. 可选组件：桌面快捷方式、右键菜单「Upload with ShareX」、开机启动、浏览器扩展支持
 5. 卸载通过「设置 → 应用」或开始菜单卸载项完成，用户配置与历史记录保留
 
-> 校验完整性（PowerShell）：`Get-FileHash .\ShareX-22.6.0-setup-x64.exe -Algorithm SHA256`
+> 校验完整性（PowerShell）：`Get-FileHash .\ShareX-22.5.1-setup-x64.exe -Algorithm SHA256`
 
 ---
 
@@ -133,12 +133,12 @@ dotnet publish ShareX/ShareX.csproj -c Release -r win-x64 --self-contained -o .\
 
 ## 五、版本说明
 
-对外版本号为 **22.6.0**，源码基线为官方主分支 **22.5.0**，程序集版本已同步为 22.6.0。
+对外版本号为 **22.5.1**，源码基线为官方主分支 **22.5.0**，程序集版本已同步为 22.5.1。
 
-- 版本号唯一落点为 `Directory.build.props` 中的 `<Version>22.6.0</Version>`
+- 版本号唯一落点为 `Directory.build.props` 中的 `<Version>22.5.1</Version>`
 - 该目标框架为 `net11.0-windows10.0.22621.0`，须以 **.NET 11 SDK** 编译；低版本 SDK 会直接报错
-- 本版已用 .NET 11 SDK 重新编译，`ShareX.exe` 的 `FileVersion` 与 `ProductVersion` 均为 22.6.0，与安装包名称一致
-- 版本号自 22.5.0 提升至 22.6.0 属自定义发布节奏，不含上游 22.6.0 的功能变更
+- 本版已用 .NET 11 SDK 重新编译，`ShareX.exe` 的 `FileVersion` 与 `ProductVersion` 均为 22.5.1，与安装包名称一致
+- 22.5.0 → 22.5.1 为对齐上游主分支后的补丁递增；此前 22.6.0 是自定义发布标识，现已按主分支口径回退，不含上游 22.6.0 的功能变更
 
 ---
 
