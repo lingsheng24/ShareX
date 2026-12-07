@@ -54,7 +54,7 @@
 |---|---|
 | v1.0 | 工作栏贴边自动隐藏；内置截图翻译（框选 → 本地 OCR → 在线互译 → 结果窗口） |
 | v1.1 | 修复中↔日译文显示为 `\u30b9\u30bf…` 转义乱码（改用 `System.Text.Json` 反序列化）；修复顶部停靠时贴边收起后鼠标靠近无法唤出；目标语言改为按源语言自动互译 |
-| 22.6.0 | 版本号改为 22.6.0 并以 .NET 11 SDK 重新编译，程序内部版本同步；发布包剔除调试符号与个人配置 |
+| 22.6.0 | 版本号改为 22.6.0 并以 .NET 11 SDK 重新编译，程序内部版本同步；安装界面新增简体中文（含任务描述与卸载提示）；发布包剔除调试符号与个人配置 |
 
 ---
 
@@ -65,15 +65,16 @@
 当前版本 `v22.6.0` 提供安装包：
 
 - 文件名：`ShareX-22.6.0-setup-x64.exe`
-- 大小：168,137,393 字节（约 160.3 MB）
-- SHA256：`0f8e4ce144da448f2c42a6fb9a3e06f58fa681d8e413162698c32584025ff12b`
+- 大小：168,141,133 字节（约 160.4 MB）
+- SHA256：`676da7b95ef610ded03cf1526fef3ff0f15fc14ff4337fb4e2fbc0d3c23dd956`
 
 安装说明：
 
 1. 双击安装包，按向导完成安装，默认目录 `Program Files\ShareX`（非管理员账户则为用户目录）
-2. 安装包自带 .NET 运行时与 `ffmpeg.exe`，无需预装环境
-3. 可选组件：桌面快捷方式、右键菜单「Upload with ShareX」、开机启动、浏览器扩展支持
-4. 卸载通过「设置 → 应用」或开始菜单卸载项完成，用户配置与历史记录保留
+2. **安装界面支持简体中文与英文**：启动后先选择安装语言，Windows 中文系统会自动预选「简体中文」；许可协议、目标位置、附加任务与卸载提示均已中文化
+3. 安装包自带 .NET 运行时与 `ffmpeg.exe`，无需预装环境
+4. 可选组件：桌面快捷方式、右键菜单「Upload with ShareX」、开机启动、浏览器扩展支持
+5. 卸载通过「设置 → 应用」或开始菜单卸载项完成，用户配置与历史记录保留
 
 > 校验完整性（PowerShell）：`Get-FileHash .\ShareX-22.6.0-setup-x64.exe -Algorithm SHA256`
 
@@ -106,6 +107,8 @@ dotnet publish ShareX/ShareX.csproj -c Release -r win-x64 --self-contained -o .\
 1. 安装 [Inno Setup 6](https://jrsoftware.org/isdl.php)（或 `winget install JRSoftware.InnoSetup`）
 2. 将编译产物整理到脚本约定的目录结构
 3. 执行 `ISCC.exe ShareX.Setup\InnoSetup\ShareX-setup.iss`
+
+安装界面语言：`[Languages]` 段定义 `en`（`compiler:Default.isl`）与 `zh`（`ChineseSimplified.isl`）。简体中文语言文件随仓库分发于 `ShareX.Setup/InnoSetup/ChineseSimplified.isl`（源自官方 issrc 译本），无需另行下载；若需其他语种，把对应 `.isl` 放到同目录并在 `[Languages]` 中登记即可。任务描述与卸载提示通过 `[CustomMessages]` 的 `en.*` / `zh.*` 成对定义，新增语种时需同步补齐，否则编译期会告警。
 
 ---
 

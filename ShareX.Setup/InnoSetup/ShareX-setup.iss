@@ -18,6 +18,10 @@
 #define MyAppPublisher "ShareX Team"
 #define MyAppURL "https://getsharex.com"
 #define MyAppId "82E6AC09-0FEF-4390-AD9F-0DD3F5561EFC"
+; 简体中文语言文件（官方 issrc 译本，随脚本同目录分发，避免依赖本机 Inno Setup 安装内容）
+#ifndef MyChineseMessagesFile
+  #define MyChineseMessagesFile "ChineseSimplified.isl"
+#endif
 
 [Setup]
 AppCopyright=Copyright (c) 2007-2026 ShareX Team
@@ -45,13 +49,39 @@ VersionInfoCompany={#MyAppPublisher}
 VersionInfoTextVersion={#MyAppVersion}
 VersionInfoVersion={#MyAppVersion}
 
+[Languages]
+Name: "en"; MessagesFile: "compiler:Default.isl"
+Name: "zh"; MessagesFile: "{#MyChineseMessagesFile}"
+
+[CustomMessages]
+; ---- English ----
+en.GroupShortcuts=Additional shortcuts:
+en.GroupOther=Other tasks:
+en.TaskDesktopIcon=Create a desktop shortcut
+en.TaskContextMenu=Show ""Upload with ShareX"" button in Windows Explorer context menu
+en.TaskSendTo=Create a send to shortcut
+en.TaskStartup=Run ShareX when Windows starts
+en.TaskBrowserExtension=Enable browser extension support
+en.TaskPrintScreen=Disable Print Screen key for Snipping Tool
+en.UninstallAppRunning=Uninstall has detected that ShareX is currently running.%n%nWould you like to close it?
+; ---- 简体中文 ----
+zh.GroupShortcuts=附加快捷方式：
+zh.GroupOther=其他任务：
+zh.TaskDesktopIcon=创建桌面快捷方式
+zh.TaskContextMenu=在资源管理器右键菜单中显示「使用 ShareX 上传」
+zh.TaskSendTo=创建「发送到」快捷方式
+zh.TaskStartup=开机时自动启动 ShareX
+zh.TaskBrowserExtension=启用浏览器扩展支持
+zh.TaskPrintScreen=禁用 Print Screen 键的系统截图（改由 ShareX 接管）
+zh.UninstallAppRunning=卸载程序检测到 ShareX 正在运行。%n%n是否立即关闭它？
+
 [Tasks]
-Name: "CreateDesktopIcon"; Description: "Create a desktop shortcut"; GroupDescription: "Additional shortcuts:"; Check: not IsUpdating and not DesktopIconExists
-Name: "CreateContextMenuButton"; Description: "Show ""Upload with ShareX"" button in Windows Explorer context menu"; GroupDescription: "Additional shortcuts:"; Check: not IsUpdating
-Name: "CreateSendToIcon"; Description: "Create a send to shortcut"; GroupDescription: "Additional shortcuts:"; Check: not IsUpdating
-Name: "CreateStartupIcon"; Description: "Run ShareX when Windows starts"; GroupDescription: "Other tasks:"; Check: not IsUpdating
-Name: "EnableBrowserExtensionSupport"; Description: "Enable browser extension support"; GroupDescription: "Other tasks:"; Check: not IsUpdating
-Name: "DisablePrintScreenKeyForSnippingTool"; Description: "Disable Print Screen key for Snipping Tool"; GroupDescription: "Other tasks:"; Check: not IsUpdating
+Name: "CreateDesktopIcon"; Description: "{cm:TaskDesktopIcon}"; GroupDescription: "{cm:GroupShortcuts}"; Check: not IsUpdating and not DesktopIconExists
+Name: "CreateContextMenuButton"; Description: "{cm:TaskContextMenu}"; GroupDescription: "{cm:GroupShortcuts}"; Check: not IsUpdating
+Name: "CreateSendToIcon"; Description: "{cm:TaskSendTo}"; GroupDescription: "{cm:GroupShortcuts}"; Check: not IsUpdating
+Name: "CreateStartupIcon"; Description: "{cm:TaskStartup}"; GroupDescription: "{cm:GroupOther}"; Check: not IsUpdating
+Name: "EnableBrowserExtensionSupport"; Description: "{cm:TaskBrowserExtension}"; GroupDescription: "{cm:GroupOther}"; Check: not IsUpdating
+Name: "DisablePrintScreenKeyForSnippingTool"; Description: "{cm:TaskPrintScreen}"; GroupDescription: "{cm:GroupOther}"; Check: not IsUpdating
 
 [InstallDelete]
 ; ShareX 18 installed languages next to the executable. .NET loads those before the Languages folder, so remove them.
@@ -182,7 +212,7 @@ var
 begin
   if CheckForMutexes('{#MyAppId}') then
   begin
-    if MsgBox('Uninstall has detected that {#MyAppName} is currently running.' + #13#10#13#10 + 'Would you like to close it?', mbError, MB_YESNO) = IDYES then
+    if MsgBox(ExpandConstant('{cm:UninstallAppRunning}'), mbError, MB_YESNO) = IDYES then
     begin
       Exec('taskkill.exe', '/f /im {#MyAppFileName}', '', SW_HIDE, ewWaitUntilTerminated, ErrorCode);
     end
