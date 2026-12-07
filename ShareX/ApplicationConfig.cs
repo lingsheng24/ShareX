@@ -306,12 +306,14 @@ namespace ShareX
 
         public bool ActionsToolbarStayTopMost = true;
 
-        // 自定义：贴边自动隐藏（鼠标靠近屏幕边缘滑出，离开后自动收起）
+        // 自定义：贴边自动隐藏（鼠标落到工具栏可见区域时滑出，离开后自动收起）
         public bool ActionsToolbarAutoHide = true;
 
         public int ActionsToolbarAutoHideEdge = 8;      // 收起时露出工作栏的像素数
 
-        public int ActionsToolbarAutoHideHotZone = 40;  // 鼠标触发滑出的边缘热区宽度
+        public bool ActionsToolbarAutoHideHotZoneEnabled = false;  // 可选：鼠标靠近工具栏时按热区弹出
+
+        public int ActionsToolbarAutoHideHotZone = 40;  // 热区宽度（仅在 HotZoneEnabled 开启时生效）
 
         public int ActionsToolbarAutoHideDelay = 800;   // 鼠标离开后开始收起的毫秒数
 
