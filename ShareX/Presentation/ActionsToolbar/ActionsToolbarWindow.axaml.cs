@@ -50,10 +50,10 @@ public partial class ActionsToolbarWindow : Window
 
     // ===== 自定义：贴边自动隐藏状态 =====
     private DispatcherTimer? _autoHideTimer;
-    private Point? _expandedPosition;       // 展开时的位置（逻辑像素）
+    private PixelPoint? _expandedPosition;  // 展开时的位置（物理像素）
     private bool _autoHideCollapsed;
     private bool _autoHideAnimating;
-    private DateTime _lastNearTime;
+    private DateTime _lastOnToolbarTime;
     private HotkeyEdge _dockEdge = HotkeyEdge.Bottom;
     private const int AutoHideTickMs = 60;
 
@@ -106,33 +106,25 @@ public partial class ActionsToolbarWindow : Window
                 InitAutoHide();
             }
             Screen? screen = Screens.ScreenFromPoint(Position) ?? Screens.Primary;
-            double scale = screen?.Scaling ?? 1;
-            _expandedPosition = new Point(Position.X / scale, Position.Y / scale);
+            _expandedPosition = Position;
             if (screen != null)
             {
-                _dockEdge = DetermineEdge(screen.WorkingArea, PixelSize.FromSize(ClientSize, scale));
+                _dockEdge = DetermineEdge(screen.WorkingArea, PixelSize.FromSize(ClientSize, screen.Scaling));
             }
-            _lastNearTime = DateTime.Now;
+            _lastOnToolbarTime = DateTime.Now;
             _autoHideTimer?.Start();
         }
         else
         {
             _autoHideTimer?.Stop();
             // 恢复到展开位置
-            if (_autoHideCollapsed && _expandedPosition is Point p)
+            if (_autoHideCollapsed && _expandedPosition is PixelPoint p)
             {
-                Position = PixelPointFromLogical(p);
-                ApplicationState.Settings.ActionsToolbarPosition = new DrawingPoint((int)p.X, (int)p.Y);
+                Position = p;
+                ApplicationState.Settings.ActionsToolbarPosition = new DrawingPoint(p.X, p.Y);
             }
             _autoHideCollapsed = false;
         }
-    }
-
-    private PixelPoint PixelPointFromLogical(Point p)
-    {
-        Screen? screen = Screens.ScreenFromPoint(Position) ?? Screens.Primary;
-        double scale = screen?.Scaling ?? 1;
-        return new PixelPoint((int)(p.X * scale), (int)(p.Y * scale));
     }
 
     private HotkeyEdge DetermineEdge(PixelRect area, PixelSize size)
@@ -151,17 +143,37 @@ public partial class ActionsToolbarWindow : Window
         return HotkeyEdge.Right;
     }
 
-    private bool CursorNearEdge(PixelRect area)
+    private bool CursorOnToolbar(PixelRect area, PixelSize size)
     {
         DrawingPoint cursor = CaptureHelpers.GetCursorPosition();
-        int zone = ApplicationState.Settings.ActionsToolbarAutoHideHotZone;
-        double scale = Screens.Primary?.Scaling ?? 1;
-        int w = (int)(ClientSize.Width * scale);
-        int h = (int)(ClientSize.Height * scale);
-        // 以工作栏当前矩形向外扩展 zone 像素作为热区。
-        // 不依赖 _dockEdge：收起后 Position 可能位于屏幕外（负坐标），按边分支判定会失效。
-        return cursor.X >= Position.X - zone && cursor.X <= Position.X + w + zone
-            && cursor.Y >= Position.Y - zone && cursor.Y <= Position.Y + h + zone;
+        int x0, y0, x1, y1;
+
+        if (!_autoHideCollapsed)
+        {
+            x0 = Position.X;
+            y0 = Position.Y;
+            x1 = x0 + size.Width;
+            y1 = y0 + size.Height;
+        }
+        else
+        {
+            // 收起后窗口大部分移出屏幕，只有与屏幕工作区相交的露出细条属于工具栏可见部分。
+            x0 = Math.Max(Position.X, area.X);
+            y0 = Math.Max(Position.Y, area.Y);
+            x1 = Math.Min(Position.X + size.Width, area.Right);
+            y1 = Math.Min(Position.Y + size.Height, area.Bottom);
+        }
+
+        // 可选热区：关闭时严格判定工具栏可见区域；开启时向外扩展指定像素。
+        int zone = ApplicationState.Settings.ActionsToolbarAutoHideHotZoneEnabled
+            ? Math.Max(0, ApplicationState.Settings.ActionsToolbarAutoHideHotZone)
+            : 0;
+        x0 -= zone;
+        y0 -= zone;
+        x1 += zone;
+        y1 += zone;
+
+        return cursor.X >= x0 && cursor.X < x1 && cursor.Y >= y0 && cursor.Y < y1;
     }
 
     private PixelPoint GetCollapsedPosition(PixelRect area, PixelSize size)
@@ -210,7 +222,10 @@ public partial class ActionsToolbarWindow : Window
             return;
         }
 
-        Screen? screen = Screens.ScreenFromPoint(Position) ?? Screens.Primary;
+        PixelPoint reference = _autoHideCollapsed && _expandedPosition is PixelPoint expanded
+            ? expanded
+            : Position;
+        Screen? screen = Screens.ScreenFromPoint(reference) ?? Screens.Primary;
         if (screen == null) return;
         PixelRect area = screen.WorkingArea;
         PixelSize size = PixelSize.FromSize(ClientSize, screen.Scaling);
@@ -218,27 +233,26 @@ public partial class ActionsToolbarWindow : Window
         // 用户手动拖动时重新记录展开位置与停靠边
         if (!_autoHideCollapsed && !_adjustingPosition)
         {
-            _expandedPosition = new Point(Position.X / screen.Scaling, Position.Y / screen.Scaling);
+            _expandedPosition = Position;
             _dockEdge = DetermineEdge(area, size);
         }
 
-        bool near = CursorNearEdge(area);
-        if (near)
+        bool onToolbar = CursorOnToolbar(area, size);
+        if (onToolbar)
         {
-            _lastNearTime = DateTime.Now;
-            if (_autoHideCollapsed && _expandedPosition is Point p)
+            _lastOnToolbarTime = DateTime.Now;
+            if (_autoHideCollapsed && _expandedPosition is PixelPoint p)
             {
-                PixelPoint target = PixelPointFromLogical(p);
                 _autoHideCollapsed = false;
-                AnimateTo(target, () => { });
+                AnimateTo(p, () => { });
             }
         }
         else if (!_autoHideCollapsed)
         {
             double delay = ApplicationState.Settings.ActionsToolbarAutoHideDelay;
-            if ((DateTime.Now - _lastNearTime).TotalMilliseconds >= delay)
+            if ((DateTime.Now - _lastOnToolbarTime).TotalMilliseconds >= delay)
             {
-                _expandedPosition = new Point(Position.X / screen.Scaling, Position.Y / screen.Scaling);
+                _expandedPosition = Position;
                 PixelPoint collapsed = GetCollapsedPosition(area, size);
                 _autoHideCollapsed = true;
                 AnimateTo(collapsed, () => { });
@@ -375,6 +389,19 @@ public partial class ActionsToolbarWindow : Window
         };
         menu.Items.Add(autoHide);
 
+        MenuItem hotZone = new()
+        {
+            Header = "靠近热区弹出",
+            ToggleType = MenuItemToggleType.CheckBox,
+            IsChecked = ApplicationState.Settings.ActionsToolbarAutoHideHotZoneEnabled
+        };
+        hotZone.Click += (_, _) =>
+        {
+            ApplicationState.Settings.ActionsToolbarAutoHideHotZoneEnabled = hotZone.IsChecked;
+            SaveSettings();
+        };
+        menu.Items.Add(hotZone);
+
         MenuItem runAtStartup = new()
         {
             Header = Strings.ActionsToolbarWindow_OpenAtStartup,
@@ -449,13 +476,12 @@ public partial class ActionsToolbarWindow : Window
         if (ApplicationState.Settings.ActionsToolbarAutoHide && _autoHideTimer != null)
         {
             Screen? screen = Screens.ScreenFromPoint(Position) ?? Screens.Primary;
-            double scale = screen?.Scaling ?? 1;
-            _expandedPosition = new Point(Position.X / scale, Position.Y / scale);
+            _expandedPosition = Position;
             if (screen != null)
             {
-                _dockEdge = DetermineEdge(screen.WorkingArea, PixelSize.FromSize(ClientSize, scale));
+                _dockEdge = DetermineEdge(screen.WorkingArea, PixelSize.FromSize(ClientSize, screen.Scaling));
             }
-            _lastNearTime = DateTime.Now;
+            _lastOnToolbarTime = DateTime.Now;
             _autoHideTimer.Start();
         }
     }
