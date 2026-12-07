@@ -1,179 +1,152 @@
-<p align="center"><a href="https://getsharex.com"><img src="https://getsharex.com/img/ShareX_Banner.png" alt="ShareX Banner"/></a></p>
-<h3 align="center">Screen capture, file sharing and productivity tool</h3>
-<br>
-<div align="center">
-  <a href="https://github.com/ShareX/ShareX/actions/workflows/build.yml"><img src="https://img.shields.io/github/actions/workflow/status/ShareX/ShareX/build.yml?branch=develop&label=Build&cacheSeconds=3600" alt="GitHub Workflow Status"/></a>
-  <a href="./LICENSE.txt"><img src="https://img.shields.io/github/license/ShareX/ShareX?label=License&color=brightgreen&cacheSeconds=3600" alt="License"/></a>
-  <a href="https://github.com/ShareX/ShareX/releases/latest"><img src="https://img.shields.io/github/v/release/ShareX/ShareX?label=Release&color=brightgreen&cacheSeconds=3600" alt="Release"/></a>
-  <a href="https://getsharex.com/downloads"><img src="https://img.shields.io/github/downloads/ShareX/ShareX/total?label=Downloads&cacheSeconds=3600" alt="Downloads"/></a>
-  <a href="https://discord.gg/ShareX"><img src="https://img.shields.io/discord/194170124859736065?label=Discord&cacheSeconds=3600" alt="Discord"/></a>
-  <a href="https://twitter.com/intent/follow?screen_name=ShareX"><img src="https://img.shields.io/twitter/follow/ShareX?cacheSeconds=3600" alt="Twitter"/></a>
-</div>
-<br>
-<p align="center"><a href="https://getsharex.com"><img src="https://getsharex.com/img/ShareX_Screenshot.png" alt="ShareX Screenshot"/></a></p>
-<p align="center">For further information please check our <a href="https://getsharex.com">website</a></p>
+# ShareX 22.6.0（简体中文）
 
-# ShareX - Free Screen Capture, Screenshot, File Sharing and Productivity Tool
+**简体中文** | [English](README.en.md)
 
-ShareX is a free and open source screenshot tool, screen recorder, file sharing tool and productivity application for Windows. It is designed for users who need fast screen capture, powerful screenshot editing, automated sharing, custom upload destinations and practical utilities in one lightweight desktop app.
+一款免费开源的 Windows 截图、录屏、文件分享与效率工具，本仓库为在官方源码基础上的**定制构建**。
 
-With ShareX, you can capture any area of your screen, record video or GIFs, annotate screenshots, upload files, copy shareable links, extract text with OCR, scan QR codes, pick colors and run custom workflows from hotkeys. ShareX is built for speed and control: capture a screenshot, edit it, save it, copy it, upload it or pass it through your own task chain with minimal manual work.
+- 上游项目：[ShareX/ShareX](https://github.com/ShareX/ShareX)
+- 源码基线：官方主分支 **22.5.0**
+- 发布标识：**22.6.0**（自定义发布版本号，程序内部 `ProductVersion` 仍为 22.5.0，原因见[版本说明](#版本说明)）
+- 许可证：GPL-3.0
 
-## Why ShareX?
+---
 
-ShareX combines screen capture, screen recording, image editing, file uploading and automation features that are often split across multiple applications. It is completely free, open source, lightweight, privacy focused and has no advertisements. No account is required to use ShareX.
+## 一、这个版本改了什么
 
-ShareX is especially useful for developers, designers, support teams, content creators, technical writers, QA testers and power users who frequently create screenshots, record short clips, share files or document workflows. It can be used as a simple screenshot app, but it also supports advanced workflows for users who want precise control over capture methods, after-capture tasks, upload destinations and hotkeys.
+在 ShareX 原生能力之上，仅增加两项改造，其余功能与官方一致。
 
-## Screenshot and Screen Recording Features
+### 1. 工作栏贴边自动隐藏
 
-ShareX supports many ways to capture your screen:
+操作工具栏（右键托盘图标 →「工作栏」）支持贴边自动隐藏：
 
-* Fullscreen capture
-* Active window capture
-* Active monitor capture
-* Region capture
-* Scrolling screenshot capture
-* Last region capture
-* Custom region capture
-* Screen recording
-* GIF screen recording
-* Auto capture
+| 行为 | 说明 |
+|---|---|
+| 滑出 | 鼠标移到工作栏所在屏幕边缘，工具栏平滑滑出 |
+| 收起 | 鼠标离开约 0.8 秒后自动收起，仅露出细条 |
+| 停靠 | 支持上/下/左/右四边，按工作栏当前位置自动判断 |
+| 开关 | 右键工作栏标题 → 勾选/取消「贴边自动隐藏」 |
 
-After capturing a screenshot or recording, ShareX can automatically copy the result to the clipboard, save it to a file, open it in the image editor or photo editor, upload it, print it, show it in Windows Explorer, run an action, scan a QR code or recognize text with OCR. These after-capture tasks make ShareX a flexible screenshot workflow tool instead of only a basic snipping utility.
+可调参数保存在 `ShareX/ApplicationConfig.json`：
 
-## Region Capture and Annotation
+| 键 | 含义 | 默认值 |
+|---|---|---|
+| `ActionsToolbarAutoHide` | 开关 | `true` |
+| `ActionsToolbarAutoHideEdge` | 收起时露出像素 | `8` |
+| `ActionsToolbarAutoHideHotZone` | 触发热区宽度 | `40` |
+| `ActionsToolbarAutoHideDelay` | 收起延迟（毫秒） | `800` |
 
-ShareX region capture includes tools for selecting exactly what you want to capture and marking it before saving, copying or uploading. You can draw rectangles, ellipses, lines, arrows, freehand lines, text, speech balloons and step numbers, insert images, emojis and cursors, clone parts of the screenshot, and add highlights, blur effects, pixelation, magnification and spotlight effects.
+### 2. 内置截图翻译（中 / 英 / 日互译）
 
-These annotation tools help create clear screenshots for bug reports, documentation, tutorials, support replies, pull requests and release notes. Sensitive information can be hidden with blur, pixelate or smart eraser tools before a screenshot is shared.
+工作栏新增「截图翻译」按钮（文/A 图标），全流程内置，不依赖第三方翻译软件：
 
-## Built-in Image Editor
+1. 点击按钮 → 进入 ShareX 框选模式
+2. 框选画面 → 内置 PaddleOCR（PP-OCRv6 模型，本地推理）识别文字
+3. 弹出结果窗口：上方为 OCR 原文，下方为译文
+4. 可切换目标语言（英文 / 中文 / 日文），一键复制译文
 
-The ShareX image editor lets you crop, annotate, redact, highlight and prepare screenshots after capture. It includes common editing tools such as shapes, arrows, text, freehand drawing, image, emoji and cursor insertion, clone, smart eraser, blur, pixelate, magnify, spotlight, crop, cut out, background editing and image effects.
+- 目标语言**按源语言自动选择互译方向**：中文 → 日文、日文 → 中文、英文 → 中文；也可手动切换后重新翻译
+- 翻译调用免费在线接口（MyMemory），无需 API 密钥，**使用时需联网**；离线环境下 OCR 仍可用
+- 该按钮与其他按钮一致，可在工作栏右键 →「编辑」中增删、排序，位于「工具」分类，名称为「截图翻译 (中英日互译)」
 
-Because the editor is part of the capture workflow, you can take a screenshot, mark the important area, hide private details and then copy, save or upload the edited image without switching between separate apps.
+### 修复记录
 
-## Photo Editor
+| 版本 | 内容 |
+|---|---|
+| v1.0 | 工作栏贴边自动隐藏；内置截图翻译（框选 → 本地 OCR → 在线互译 → 结果窗口） |
+| v1.1 | 修复中↔日译文显示为 `\u30b9\u30bf…` 转义乱码（改用 `System.Text.Json` 反序列化）；修复顶部停靠时贴边收起后鼠标靠近无法唤出；目标语言改为按源语言自动互译 |
+| 22.6.0 | 版本标识调整；发布包剔除调试符号与个人配置 |
 
-For edits that go beyond annotation, the ShareX [photo editor](https://getsharex.com/docs/photo-editor) is a layer-based editor with selection tools, retouching brushes, adjustment layers, masks, filters, layer styles and editable project files. Edited images can be sent straight back to ShareX to run after-capture tasks, upload or pin to screen.
+---
 
-## File Sharing and Upload Automation
+## 二、下载与安装
 
-ShareX can upload images, text, files, folders, clipboard content and URLs to many different destinations. After uploading, it can automatically copy the URL to the clipboard, open the URL, shorten the URL, show a QR code or run other configured tasks.
+发布页：<https://gitcode.com/JinFengjian/sharex-enhanced/releases>
 
-Advanced users can create custom uploaders for services that are not built in. ShareX also provides guides for destinations such as Amazon S3, Google Cloud Storage and Cloudflare R2, making it suitable for both personal screenshot sharing and team workflows where files need to be uploaded to controlled storage.
+当前版本 `v22.6.0` 提供安装包：
 
-## Productivity Tools
+- 文件名：`ShareX-22.6.0-setup-x64.exe`
+- 大小：166,794,564 字节（约 159.1 MB）
+- SHA256：`27f667f98724641e71536892a2fd7bbf103e47d4d21a26cd1a83defcedd687f9`
 
-ShareX includes many utilities that support everyday desktop work:
+安装说明：
 
-### Screen & color
+1. 双击安装包，按向导完成安装，默认目录 `Program Files\ShareX`（非管理员账户则为用户目录）
+2. 安装包自带 .NET 运行时与 `ffmpeg.exe`，无需预装环境
+3. 可选组件：桌面快捷方式、右键菜单「Upload with ShareX」、开机启动、浏览器扩展支持
+4. 卸载通过「设置 → 应用」或开始菜单卸载项完成，用户配置与历史记录保留
 
-* [Color picker](https://getsharex.com/docs/color-picker)
-* [Mouse highlighter](https://getsharex.com/docs/mouse-highlighter)
-* [Pin to screen](https://getsharex.com/docs/pin-to-screen)
-* [Ruler](https://getsharex.com/docs/ruler)
-* [Screen color picker](https://getsharex.com/docs/screen-color-picker)
+> 校验完整性（PowerShell）：`Get-FileHash .\ShareX-22.6.0-setup-x64.exe -Algorithm SHA256`
 
-### Images
+---
 
-* [Background remover](https://getsharex.com/docs/background-remover)
-* [Icon converter](https://getsharex.com/docs/icon-converter)
-* [Image beautifier](https://getsharex.com/docs/image-beautifier)
-* [Image combiner](https://getsharex.com/docs/image-combiner)
-* [Image comparer](https://getsharex.com/docs/image-comparer)
-* [Image converter](https://getsharex.com/docs/image-converter)
-* [Image editor](https://getsharex.com/docs/image-editor)
-* [Image effects](https://getsharex.com/docs/image-effects)
-* [Image resizer](https://getsharex.com/docs/image-resizer)
-* [Image splitter](https://getsharex.com/docs/image-splitter)
-* [Image thumbnailer](https://getsharex.com/docs/image-thumbnailer)
-* [Image viewer](https://getsharex.com/docs/image-viewer)
-* [Image watermark](https://getsharex.com/docs/image-watermark)
-* [Photo editor](https://getsharex.com/docs/photo-editor)
+## 三、从源码构建
 
-### Video
+### 环境要求
 
-* [Animated GIF maker](https://getsharex.com/docs/animated-gif-maker)
-* [Animated GIF trimmer](https://getsharex.com/docs/animated-gif-trimmer)
-* [Video converter](https://getsharex.com/docs/video-converter)
-* [Video player](https://getsharex.com/docs/video-player)
-* [Video thumbnailer](https://getsharex.com/docs/video-thumbnailer)
-* [Video trimmer](https://getsharex.com/docs/video-trimmer)
+- Windows 10 1809 及以上 / Windows 11
+- **.NET 11 SDK**：项目目标框架为 `net11.0-windows10.0.22621.0`，低于 .NET 11 的 SDK 无法编译
+- Visual Studio 2022 或 JetBrains Rider（可选，命令行亦可）
 
-### Data & text
+### 编译
 
-* [Analyze image](https://getsharex.com/docs/analyze-image)
-* [Hash checker](https://getsharex.com/docs/hash-checker)
-* [Index folder](https://getsharex.com/docs/index-folder)
-* [Metadata](https://getsharex.com/docs/metadata)
-* [OCR](https://getsharex.com/docs/ocr)
-* [QR code](https://getsharex.com/docs/qr-code)
-* [Remote storage browser](https://getsharex.com/docs/remote-storage-browser)
+```powershell
+# 还原并编译
+dotnet build ShareX.sln -c Release -r win-x64
 
-### System
+# 自包含发布（含运行时，可直接分发）
+dotnet publish ShareX/ShareX.csproj -c Release -r win-x64 --self-contained -o .\publish
+```
 
-* [Borderless window](https://getsharex.com/docs/borderless-window)
-* [Clipboard viewer](https://getsharex.com/docs/clipboard-viewer)
-* [Inspect window](https://getsharex.com/docs/inspect-window)
-* [Monitor test](https://getsharex.com/docs/monitor-test)
-* [Network monitor](https://getsharex.com/docs/network-monitor)
+产物默认位于 `ShareX/bin/Release/win-x64/`。
 
-These tools make ShareX useful beyond screenshots. It can help inspect images, prepare assets, extract information, verify files and speed up repetitive tasks.
+### 打安装包
 
-## Custom Workflows and Hotkeys
+仓库自带 Inno Setup 脚本 `ShareX.Setup/InnoSetup/ShareX-setup.iss`：
 
-ShareX is built around configurable workflows. You can assign hotkeys to capture methods, choose what happens after capture, decide what happens after upload and create actions that run external tools or scripts. This makes it possible to build a workflow such as capture region, annotate image, save locally, upload to a destination, shorten the URL and copy the final link to the clipboard.
+1. 安装 [Inno Setup 6](https://jrsoftware.org/isdl.php)（或 `winget install JRSoftware.InnoSetup`）
+2. 将编译产物整理到脚本约定的目录结构
+3. 执行 `ISCC.exe ShareX.Setup\InnoSetup\ShareX-setup.iss`
 
-The workflow system is one of the main reasons ShareX is popular with power users. Simple tasks can stay simple, while advanced users can automate detailed screenshot, screen recording and file sharing processes.
+---
 
-## Download ShareX
+## 四、目录结构
 
-ShareX is available from the official website, GitHub releases, Microsoft Store and Steam. You can install the regular setup version, use a portable version or try development builds if you want the newest changes before a stable release.
+| 目录 | 用途 |
+|---|---|
+| `ShareX/` | 主程序（UI、截图、工作栏、任务链） |
+| `ShareX.HelpersLib/` | 通用工具库 |
+| `ShareX.HistoryLib/` | 历史记录存储 |
+| `ShareX.ImageEditor/`、`ShareX.PhotoEditor/` | 图像编辑器与图层编辑器 |
+| `ShareX.ImageEffectsLib/` | 图像特效 |
+| `ShareX.OCR/` | OCR 封装（PP-OCRv6 模型位于发布目录 `Models/`） |
+| `ShareX.UploadersLib/` | 上传目标实现 |
+| `ShareX.Setup/` | 安装包工程（Inno Setup） |
+| `ShareX.NativeMessagingHost/` | 浏览器扩展本地消息宿主 |
 
-For the safest download options, use the official links below.
+---
 
-## Links
-* Official website: https://getsharex.com
-* Downloads: https://getsharex.com/downloads
-* GitHub: https://github.com/ShareX/ShareX
-* Changelog: https://getsharex.com/changelog
-* Screenshots: https://getsharex.com/screenshots
-* Privacy policy: https://getsharex.com/privacy-policy
-* Donate: https://getsharex.com/donate
-* X: https://x.com/ShareX
-* Discord: https://discord.gg/ShareX
-* Reddit: https://www.reddit.com/r/sharex
-* Steam page: https://store.steampowered.com/app/400040/ShareX/
-* Microsoft Store page: https://apps.microsoft.com/detail/9nblggh4z1sp
-* ShareX related projects on GitHub: https://github.com/topics/sharex
+## 五、版本说明
 
-## Documents
-* Image effects: https://getsharex.com/image-effects
-* Actions: https://getsharex.com/actions
-* Dev builds: https://getsharex.com/docs/dev-builds
-* Keybinds: https://getsharex.com/docs/keybinds
-* Region capture: https://getsharex.com/docs/region-capture
-* Image editor: https://getsharex.com/docs/image-editor
-* Photo editor: https://getsharex.com/docs/photo-editor
-* Background remover: https://getsharex.com/docs/background-remover
-* Pin to screen: https://getsharex.com/docs/pin-to-screen
-* Scrolling screenshot: https://getsharex.com/docs/scrolling-screenshot
-* Command line arguments: https://getsharex.com/docs/command-line-arguments
-* OCR: https://getsharex.com/docs/ocr
-* Custom uploader: https://getsharex.com/docs/custom-uploader
-* Amazon S3 guide: https://getsharex.com/docs/amazon-s3
-* Google Cloud Storage guide: https://getsharex.com/docs/google-cloud-storage
-* Cloudflare R2 guide: https://getsharex.com/docs/cloudflare-r2
-* Brand assets: https://getsharex.com/brand-assets
+对外发布版本号为 **22.6.0**，源码基线与程序集版本为 **22.5.0**，二者存在差异的原因：
 
-## Star History
+- 版本号唯一落点为 `Directory.build.props` 中的 `<Version>22.5.0</Version>`
+- 修改该值后需以 **.NET 11 SDK** 重新编译，`ShareX.exe` 属性中的 `ProductVersion` 才会同步变更
+- 若仅调整发布标识而不重编译，安装包与程序内部版本号将不一致，属已知取舍
 
-<a href="https://www.star-history.com/?repos=sharex%2Fsharex&type=date&legend=top-left">
- <picture>
-   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=sharex/sharex&type=date&theme=dark&legend=top-left" />
-   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=sharex/sharex&type=date&legend=top-left" />
-   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=sharex/sharex&type=date&legend=top-left" />
- </picture>
-</a>
+---
+
+## 六、已知限制
+
+- 翻译依赖网络，离线时仅 OCR 可用；MyMemory 免费接口约每日 5000 次调用额度
+- 若通过代理联网，需保证系统代理可被 .NET 程序读取（默认读取）
+- 纯日文汉字（不含假名）可能被识别为中文，属字符范围判定的固有边界
+- 非简体中文界面下，新增按钮名称沿用英文资源，未做本地化
+
+---
+
+## 七、许可与致谢
+
+- 本项目遵循 **GNU General Public License v3.0**，见 [LICENSE.txt](LICENSE.txt)
+- 原始版权归 ShareX 团队及贡献者所有，本项目仅在其基础上做有限改造
+- 官方站点：<https://getsharex.com> ；官方文档：<https://getsharex.com/docs>
+- 二次分发须同样以 GPL-3.0 开源，并保留原始版权声明
