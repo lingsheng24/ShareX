@@ -92,7 +92,9 @@ namespace ShareX
                 EnableAnnotations = !taskSettings.AdvancedSettings.RegionCaptureDisableAnnotation,
                 AllowMultipleRegions = true,
                 CursorBitmap = cursorBitmap,
-                CursorPosition = cursorPosition
+                CursorPosition = cursorPosition,
+                QuickActionHandler = (action, image, rectangle, windowInfo) =>
+                    HandleQuickAction(action, image, rectangle, taskSettings)
             };
 
             AvaloniaRegionCaptureResult result = await RegionCaptureIntegration.CaptureAsync(request);
@@ -124,6 +126,40 @@ namespace ShareX
                 }
 
                 return metadata;
+            }
+        }
+
+        /// <summary>
+        /// Runs an action picked from the quick action toolbar. Returns true when the capture window should close
+        /// without sending the image through the regular after-capture task chain.
+        /// </summary>
+        private static bool HandleQuickAction(RegionQuickAction action, SKBitmap image, Rectangle rectangle,
+            TaskSettings taskSettings)
+        {
+            try
+            {
+                switch (action)
+                {
+                    case RegionQuickAction.Copy:
+                        return ClipboardHelpers.CopyImage(image);
+                    case RegionQuickAction.Save:
+                        TaskHelpers.SaveImageAsFile(image, taskSettings);
+                        return true;
+                    case RegionQuickAction.Pin:
+                        TaskHelpers.PinToScreen(image.Copy(), rectangle.Location, taskSettings);
+                        return true;
+                    case RegionQuickAction.Record:
+                        ScreenRecordManager.StartRecordingWithRegion(rectangle, taskSettings);
+                        return true;
+                    default:
+                        return false;
+                }
+            }
+            catch (Exception e)
+            {
+                DebugHelper.WriteException(e, "Quick capture action failed.");
+                e.ShowError();
+                return false;
             }
         }
 

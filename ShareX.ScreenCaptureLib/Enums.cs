@@ -222,6 +222,16 @@ namespace ShareX.ScreenCaptureLib
         CaptureSelection
     }
 
+    /// <summary>Actions offered by the quick action toolbar shown after a region is selected.</summary>
+    public enum RegionQuickAction
+    {
+        Copy,
+        Save,
+        Annotate,
+        Pin,
+        Record
+    }
+
     public enum RegionCaptureMagnifierScrollAction // Localized
     {
         Resize,

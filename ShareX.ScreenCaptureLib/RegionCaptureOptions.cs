@@ -44,6 +44,9 @@ namespace ShareX.ScreenCaptureLib
         public const int ToolbarButtonSizeMaximum = 96;
 
         public bool QuickCapture = true;
+        // When enabled, releasing the selection keeps the overlay open and shows a toolbar with quick actions
+        // (copy, save, annotate, pin, record) instead of completing the capture immediately.
+        public bool ShowQuickActionToolbar = true;
         public bool MultiRegionMode = false;
         public bool DetectWindows = true;
         public bool DetectControls = true;
