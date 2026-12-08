@@ -67,6 +67,20 @@ namespace ShareX
             }
         }
 
+        /// <summary>
+        /// Starts recording a known screen region (for example from the quick action toolbar) without
+        /// asking the user to select a region a second time.
+        /// </summary>
+        public static async void StartRecordingWithRegion(Rectangle region, TaskSettings taskSettings)
+        {
+            if (IsRecording)
+            {
+                return;
+            }
+
+            await StartRecording(ScreenRecordOutput.FFmpeg, taskSettings, ScreenRecordStartMethod.CustomRegion, region);
+        }
+
         public static void StopRecording()
         {
             configurationBar?.Cancel();
@@ -96,7 +110,8 @@ namespace ShareX
             }
         }
 
-        private static async Task StartRecording(ScreenRecordOutput outputType, TaskSettings taskSettings, ScreenRecordStartMethod startMethod = ScreenRecordStartMethod.Region)
+        private static async Task StartRecording(ScreenRecordOutput outputType, TaskSettings taskSettings,
+            ScreenRecordStartMethod startMethod = ScreenRecordStartMethod.Region, Rectangle? fixedRegion = null)
         {
             bool useNative = taskSettings.CaptureSettings.ScreenRecordUseNative;
             bool isGif = outputType == ScreenRecordOutput.GIF;
@@ -140,7 +155,11 @@ namespace ShareX
             IntPtr captureWindow = IntPtr.Zero;
             TaskMetadata metadata = new TaskMetadata();
 
-            switch (startMethod)
+            if (fixedRegion.HasValue)
+            {
+                captureRectangle = fixedRegion.Value;
+            }
+            else switch (startMethod)
             {
                 case ScreenRecordStartMethod.Region:
                     var selection = await RegionCaptureTasks.GetRectangleRegionAsync(

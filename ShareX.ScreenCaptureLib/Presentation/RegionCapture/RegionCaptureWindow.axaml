@@ -123,6 +123,29 @@
             </Border>
         </Canvas>
 
+        <!-- Quick actions shown anchored to a finished selection, when enabled. -->
+        <Canvas x:Name="QuickActionCanvas" IsVisible="False">
+            <Border x:Name="QuickActionToolbar"
+                    Padding="4,3"
+                    CornerRadius="16"
+                    Background="{DynamicResource ShareX.Brush.Background.Main}"
+                    BorderBrush="{DynamicResource ShareX.Brush.Border}"
+                    BorderThickness="1">
+                <StackPanel Orientation="Horizontal" Spacing="2">
+                    <Button Tag="Copy" Content="复制" FontSize="12" Padding="10,4" Background="Transparent"
+                            BorderThickness="0" Cursor="Hand" Click="OnQuickActionClick"/>
+                    <Button Tag="Save" Content="保存" FontSize="12" Padding="10,4" Background="Transparent"
+                            BorderThickness="0" Cursor="Hand" Click="OnQuickActionClick"/>
+                    <Button Tag="Annotate" Content="标记" FontSize="12" Padding="10,4" Background="Transparent"
+                            BorderThickness="0" Cursor="Hand" Click="OnQuickActionClick"/>
+                    <Button Tag="Pin" Content="贴图" FontSize="12" Padding="10,4" Background="Transparent"
+                            BorderThickness="0" Cursor="Hand" Click="OnQuickActionClick"/>
+                    <Button Tag="Record" Content="视频录制" FontSize="12" Padding="10,4" Background="Transparent"
+                            BorderThickness="0" Cursor="Hand" Click="OnQuickActionClick"/>
+                </StackPanel>
+            </Border>
+        </Canvas>
+
         <!-- Capture host toolbar: rectangle selection plus the shared non-destructive editor tools. -->
         <Canvas>
             <Grid x:Name="CaptureToolbar"

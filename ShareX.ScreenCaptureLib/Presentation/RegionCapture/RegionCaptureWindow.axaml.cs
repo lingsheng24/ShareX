@@ -83,6 +83,11 @@ public partial class RegionCaptureWindow : Window
     private TextBlock _pointerInfoText = null!;
     private Border _selectionInfoPanel = null!;
     private TextBlock _selectionInfoText = null!;
+    private AvaloniaCanvas _quickActionCanvas = null!;
+    private Border _quickActionToolbar = null!;
+    // True after a selection is made while the quick action toolbar is enabled: the overlay stays open and
+    // waits for the user to pick an action instead of completing immediately.
+    private bool _actionReady;
     private WriteableBitmap? _magnifierBitmap;
     private IReadOnlyList<SimpleWindowInfo> _windows = Array.Empty<SimpleWindowInfo>();
     private readonly Dictionary<SelectionResizeNodeKind, Border> _regionResizeNodes = [];
@@ -344,6 +349,13 @@ public partial class RegionCaptureWindow : Window
 
         e.Handled = true;
 
+        if (_actionReady)
+        {
+            // First Escape returns to a fresh selection; the next one cancels the capture.
+            ExitActionReady();
+            return;
+        }
+
         if (!_regionToolActive && _editorWorkspace.CancelActiveInteractionOrSelection())
         {
             return;
@@ -375,6 +387,8 @@ public partial class RegionCaptureWindow : Window
         _selectionInfoPanel.RenderTransformOrigin = RelativePoint.TopLeft;
         _selectionInfoPanel.RenderTransform = _selectionInfoScale;
         _selectionInfoText = this.FindControl<TextBlock>("SelectionInfoText")!;
+        _quickActionCanvas = this.FindControl<AvaloniaCanvas>("QuickActionCanvas")!;
+        _quickActionToolbar = this.FindControl<Border>("QuickActionToolbar")!;
     }
 
     private void InitializeCaptureWorkspace()
@@ -739,6 +753,23 @@ public partial class RegionCaptureWindow : Window
         _lastPointerPoint = point;
         PointerPointProperties properties = e.GetCurrentPoint(_regionInputSurface).Properties;
 
+        // While waiting for a quick action, clicking inside the selection (or a resize node) keeps editing it;
+        // clicking outside starts a fresh selection.
+        if (_actionReady && properties.PointerUpdateKind == PointerUpdateKind.LeftButtonPressed)
+        {
+            bool onResizeNode = SelectionResizeNode.TryGetKind((e.Source as Control)?.Tag, out _);
+            if (!onResizeNode && !IsPointInAnyRegion(point) &&
+                !RegionSelectionOverlay.IsValid(_regionOverlay.HoverRectangle))
+            {
+                ExitActionReady();
+            }
+            else
+            {
+                _quickActionCanvas.IsVisible = false;
+                _actionReady = false;
+            }
+        }
+
         if (TryCancelRegionCreation(e, point))
         {
             return;
@@ -964,7 +995,12 @@ public partial class RegionCaptureWindow : Window
             }
         }
 
-        if (HasValidSelection() && IsQuickCapture)
+        if (ShowQuickActions && HasValidSelection())
+        {
+            // Keep the overlay open so the user can resize the selection or pick a quick action.
+            EnterActionReady();
+        }
+        else if (HasValidSelection() && IsQuickCapture)
         {
             Complete([_regionOverlay.Selection]);
         }
@@ -976,6 +1012,32 @@ public partial class RegionCaptureWindow : Window
         }
 
         e.Handled = true;
+    }
+
+    /// <summary>Quick actions replace immediate completion only for plain region captures that have a handler.</summary>
+    private bool ShowQuickActions => _request is { QuickActionHandler: not null } &&
+        _request.RegionCaptureOptions.ShowQuickActionToolbar && !IsMultiRegionMode;
+
+    private void EnterActionReady()
+    {
+        _actionReady = true;
+        _regionToolActive = true;
+        SetInteraction(RegionInteraction.None);
+        _resizeNode = null;
+        SetRegionResizeNodesVisible(CanResizeSelection());
+        _quickActionCanvas.IsVisible = true;
+        UpdateQuickActionToolbarPosition();
+        _regionOverlay.ShowCursorCrosshair = false;
+        UpdateHover(_lastPointerPoint);
+    }
+
+    private void ExitActionReady()
+    {
+        _actionReady = false;
+        _quickActionCanvas.IsVisible = false;
+        _regionOverlay.ShowCursorCrosshair = _request?.RegionCaptureOptions.ShowScreenCrosshair == true;
+        ClearSelection();
+        ActivateRegionTool();
     }
 
     private bool TryCancelRegionCreation(PointerEventArgs e, Point point)
@@ -1723,6 +1785,10 @@ public partial class RegionCaptureWindow : Window
             UpdateRegionResizeNodePositions();
         }
         UpdateSelectionInfo();
+        if (_actionReady)
+        {
+            UpdateQuickActionToolbarPosition();
+        }
     }
 
     private void SetInteraction(RegionInteraction interaction)
@@ -1741,6 +1807,11 @@ public partial class RegionCaptureWindow : Window
         _regionOverlay.Selection = default;
         SetRegionResizeNodesVisible(false);
         _selectionInfoPanel.IsVisible = false;
+        if (_actionReady)
+        {
+            _actionReady = false;
+            _quickActionCanvas.IsVisible = false;
+        }
         UpdateHover(_lastPointerPoint);
     }
 
@@ -2088,6 +2159,150 @@ public partial class RegionCaptureWindow : Window
         _selectionInfoScale.ScaleY = panelScale;
         AvaloniaCanvas.SetLeft(_selectionInfoPanel, x);
         AvaloniaCanvas.SetTop(_selectionInfoPanel, y);
+    }
+
+    private void OnQuickActionClick(object? sender, RoutedEventArgs e)
+    {
+        if (_closing || _request?.QuickActionHandler == null || !_actionReady)
+        {
+            return;
+        }
+
+        if ((sender as Control)?.Tag is not string tag ||
+            !Enum.TryParse(tag, ignoreCase: true, out RegionQuickAction action))
+        {
+            return;
+        }
+
+        if (action == RegionQuickAction.Annotate)
+        {
+            // Annotation happens inside this window and returns through the normal result path.
+            _actionReady = false;
+            _quickActionCanvas.IsVisible = false;
+            if (_request.EnableAnnotations)
+            {
+                ActivateAnnotationTool();
+            }
+            return;
+        }
+
+        List<CaptureRegion> selections = GetSelectedRegions();
+        if (selections.Count == 0)
+        {
+            return;
+        }
+
+        DrawingRectangle bounds = GetSelectionBounds(selections);
+        SKBitmap? snapshot = _editorWorkspace.GetSnapshot(new Rect(bounds.X, bounds.Y, bounds.Width, bounds.Height));
+        if (snapshot == null)
+        {
+            return;
+        }
+
+        if (shapesNeedMask(selections))
+        {
+            snapshot = ApplySelectionMask(snapshot, selections, bounds);
+        }
+
+        DrawingRectangle screenRectangle = ToScreenRectangle(bounds);
+        WindowInfo? windowInfo = FindTopLevelWindowInfo(screenRectangle);
+
+        bool handled;
+        try
+        {
+            handled = _request.QuickActionHandler(action, snapshot, screenRectangle, windowInfo);
+        }
+        finally
+        {
+            snapshot.Dispose();
+        }
+
+        if (handled)
+        {
+            _closing = true;
+            _pendingResult = null;
+            Close();
+        }
+    }
+
+    private bool shapesNeedMask(IReadOnlyList<CaptureRegion> selections) =>
+        selections.Any(region => !region.IsRectangle) || selections.Count > 1;
+
+    private SKBitmap ApplySelectionMask(SKBitmap source, IReadOnlyList<CaptureRegion> selections, DrawingRectangle bounds)
+    {
+        using SKPath path = new SKPath { FillType = SKPathFillType.Winding };
+        foreach (CaptureRegion region in selections)
+        {
+            Rect r = region.Bounds;
+            path.AddRect(SKRect.Create(
+                (float)(r.X - bounds.X), (float)(r.Y - bounds.Y), (float)r.Width, (float)r.Height));
+        }
+
+        SKBitmap masked = RegionCaptureTasks.ApplyRegionMask(source, [path]);
+        source.Dispose();
+        return masked;
+    }
+
+    private DrawingRectangle GetSelectionBounds(IReadOnlyList<CaptureRegion> selections)
+    {
+        int left = int.MaxValue, top = int.MaxValue, right = int.MinValue, bottom = int.MinValue;
+        foreach (CaptureRegion region in selections)
+        {
+            Rect r = region.Bounds;
+            left = Math.Min(left, (int)Math.Floor(r.Left));
+            top = Math.Min(top, (int)Math.Floor(r.Top));
+            right = Math.Max(right, (int)Math.Ceiling(r.Right));
+            bottom = Math.Max(bottom, (int)Math.Ceiling(r.Bottom));
+        }
+
+        left = Math.Clamp(left, 0, _imageWidth - 1);
+        top = Math.Clamp(top, 0, _imageHeight - 1);
+        right = Math.Clamp(right, left + 1, _imageWidth);
+        bottom = Math.Clamp(bottom, top + 1, _imageHeight);
+        return new DrawingRectangle(left, top, right - left, bottom - top);
+    }
+
+    /// <summary>Anchors the quick action toolbar just below the selection, centered, flipping above when needed.</summary>
+    private void UpdateQuickActionToolbarPosition()
+    {
+        Rect selection = _regionOverlay.SelectionRectangle;
+        if (!RegionSelectionOverlay.IsValid(selection) || !_quickActionCanvas.IsVisible)
+        {
+            return;
+        }
+
+        double scale = Math.Max(1, RenderScaling);
+        double width = _quickActionToolbar.Bounds.Width;
+        double height = _quickActionToolbar.Bounds.Height;
+        if (width <= 0 || height <= 0)
+        {
+            _quickActionToolbar.UpdateLayout();
+            width = _quickActionToolbar.Bounds.Width;
+            height = _quickActionToolbar.Bounds.Height;
+        }
+
+        Point anchor = new Point(selection.Center.X, Math.Max(selection.Top, selection.Bottom - 1));
+        Rect area = GetMonitorBounds(anchor);
+        double panelScale = GetMonitorScaleFactor(anchor);
+        double panelWidth = width * panelScale;
+        double panelHeight = height * panelScale;
+        double x = selection.Center.X / scale - panelWidth / 2;
+        double y = selection.Bottom / scale + 8 * panelScale;
+
+        if (y + panelHeight > area.Bottom)
+        {
+            anchor = new Point(selection.Center.X, selection.Top);
+            area = GetMonitorBounds(anchor);
+            panelScale = GetMonitorScaleFactor(anchor);
+            panelWidth = width * panelScale;
+            panelHeight = height * panelScale;
+            y = selection.Top / scale - panelHeight;
+        }
+
+        x = Math.Clamp(x, area.Left, Math.Max(area.Left, area.Right - panelWidth));
+        y = Math.Clamp(y, area.Top, Math.Max(area.Top, area.Bottom - panelHeight));
+        AvaloniaCanvas.SetLeft(_quickActionToolbar, x);
+        AvaloniaCanvas.SetTop(_quickActionToolbar, y);
     }
 
     /// <summary>

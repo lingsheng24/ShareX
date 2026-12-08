@@ -25,14 +25,23 @@
 
 #nullable enable
 
+using ShareX.HelpersLib;
 using ShareX.ImageEditor.Integration;
 using SkiaSharp;
+using System;
 using System.Drawing;
 
 namespace ShareX.ScreenCaptureLib.Presentation.RegionCapture;
 
 public sealed class AvaloniaRegionCaptureRequest
 {
+    /// <summary>
+    /// Optional handler for the quick action toolbar. The bitmap is a snapshot of the current selection in
+    /// image-pixel coordinates; the rectangle is in screen coordinates. Return true when the action has been
+    /// handled and the capture window should close without returning a result to the caller.
+    /// </summary>
+    public Func<RegionQuickAction, SKBitmap, Rectangle, WindowInfo?, bool>? QuickActionHandler { get; init; }
+
     /// <summary>Frozen screenshot. Ownership transfers to the capture window.</summary>
     public required SKBitmap Screenshot { get; init; }
 
