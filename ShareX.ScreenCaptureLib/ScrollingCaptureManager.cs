@@ -103,7 +103,21 @@ namespace ShareX.ScreenCaptureLib
 
                 try
                 {
-                    selectedWindow.Activate();
+                    // Scrolling relies on sending input to the foreground window. Windows can
+                    // refuse SetForegroundWindow, so retry until the target really owns focus;
+                    // otherwise the wheel would scroll the wrong window and the very first
+                    // frame comparison would wrongly report "reached the bottom".
+                    bool activated = false;
+                    for (int attempt = 0; attempt < 3 && !stopRequested; attempt++)
+                    {
+                        activated = selectedWindow.Activate();
+                        if (activated)
+                        {
+                            break;
+                        }
+
+                        await Task.Delay(150);
+                    }
 
                     await Task.Delay(Options.StartDelay);
 

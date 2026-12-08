@@ -181,12 +181,64 @@ namespace ShareX.HelpersLib
             Handle = handle;
         }
 
-        public void Activate()
+        /// <summary>
+        /// Brings the window to the foreground and gives it keyboard focus. Windows restricts
+        /// SetForegroundWindow when the calling process is not already in the foreground, so
+        /// this falls back to attaching to the current foreground thread and sending an ALT
+        /// keypress, which temporarily lifts the restriction. Returns true when this window
+        /// actually became the foreground window.
+        /// </summary>
+        public bool Activate()
         {
-            if (IsHandleCreated)
+            if (!IsHandleCreated)
             {
+                return false;
+            }
+
+            if (NativeMethods.GetForegroundWindow() == Handle)
+            {
+                return true;
+            }
+
+            NativeMethods.ShowWindow(Handle, (int)WindowShowStyle.Restore);
+            NativeMethods.SetForegroundWindow(Handle);
+
+            if (NativeMethods.GetForegroundWindow() == Handle)
+            {
+                return true;
+            }
+
+            // Fallback: attach to the foreground thread so this thread is allowed to change focus.
+            IntPtr foreground = NativeMethods.GetForegroundWindow();
+            uint foregroundThread = NativeMethods.GetWindowThreadProcessId(foreground, out _);
+            uint currentThread = NativeMethods.GetCurrentThreadId();
+
+            bool attached = foregroundThread != 0 && foregroundThread != currentThread &&
+                NativeMethods.AttachThreadInput(currentThread, foregroundThread, true);
+
+            try
+            {
+                NativeMethods.BringWindowToTop(Handle);
                 NativeMethods.SetForegroundWindow(Handle);
             }
+            finally
+            {
+                if (attached)
+                {
+                    NativeMethods.AttachThreadInput(currentThread, foregroundThread, false);
+                }
+            }
+
+            if (NativeMethods.GetForegroundWindow() == Handle)
+            {
+                return true;
+            }
+
+            // Last resort: an ALT keypress resets Windows' foreground-lock counter.
+            InputHelpers.SendKeyPress(VirtualKeyCode.MENU);
+            NativeMethods.SetForegroundWindow(Handle);
+
+            return NativeMethods.GetForegroundWindow() == Handle;
         }
 
         public void BringToFront()
