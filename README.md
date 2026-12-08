@@ -95,6 +95,7 @@
 3. 安装包自带 .NET 运行时与 `ffmpeg.exe`，无需预装环境
 4. 可选组件：桌面快捷方式、右键菜单「Upload with ShareX」、开机启动、浏览器扩展支持
 5. 卸载通过「设置 → 应用」或开始菜单卸载项完成，用户配置与历史记录保留
+6. **使用手册**：软件主界面左侧菜单或托盘右键菜单 →「使用手册」即可打开；也可从开始菜单 → ShareX → 使用手册 打开
 
 > 校验完整性（PowerShell）：`Get-FileHash .\ShareX-22.5.2-setup-x64.exe -Algorithm SHA256`
 

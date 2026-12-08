@@ -73,6 +73,16 @@
     <None Update="ShareX_File_Icon.ico">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
+    <!--
+      Bundle the Chinese user manual next to the executable under docs\ so the in-app
+      "使用手册" menu entry can open it both in build output and in the installed layout.
+    -->
+    <None Include="..\docs\使用手册.html" Link="docs\使用手册.html">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Include="..\docs\使用手册.md" Link="docs\使用手册.md">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
   </ItemGroup>
   <ItemGroup>
     <RuntimeHostConfigurationOption Include="System.Globalization.UseNls" Value="true" />

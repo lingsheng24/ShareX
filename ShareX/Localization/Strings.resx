@@ -1544,6 +1544,9 @@ Please select a different hotkey or quit the conflicting application and reopen 
   <data name="MainForm_tsmiTestTextUpload_Click_Text_upload_test" xml:space="preserve">
     <value>Text upload test</value>
   </data>
+  <data name="MainMenuBuilder_UserManual" xml:space="preserve">
+    <value>User manual</value>
+  </data>
   <data name="MainMenuBuilder_About" xml:space="preserve">
     <value>About...</value>
   </data>

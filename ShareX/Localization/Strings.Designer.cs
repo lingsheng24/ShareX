@@ -89,6 +89,15 @@ namespace ShareX.Localization {
         /// <summary>
         ///   Looks up a localized string similar to About....
         /// </summary>
+        public static string MainMenuBuilder_UserManual {
+            get {
+                return ResourceManager.GetString("MainMenuBuilder_UserManual", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to About....
+        /// </summary>
         public static string MainMenuBuilder_About {
             get {
                 return ResourceManager.GetString("MainMenuBuilder_About", resourceCulture);
