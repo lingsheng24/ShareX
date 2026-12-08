@@ -1541,6 +1541,9 @@
   <data name="MainForm_tsmiTestTextUpload_Click_Text_upload_test" xml:space="preserve">
     <value>文字上传测试</value>
   </data>
+  <data name="MainMenuBuilder_UserManual" xml:space="preserve">
+    <value>使用手册</value>
+  </data>
   <data name="MainMenuBuilder_About" xml:space="preserve">
     <value>关于...</value>
   </data>

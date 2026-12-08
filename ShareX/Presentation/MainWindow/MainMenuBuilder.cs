@@ -77,6 +77,7 @@ internal sealed class MainMenuBuilder
             new(Strings.MainMenuBuilder_Donate, AppIcons.Heart, () => Run(MainFormCommand.Donate)),
             new(Strings.MainMenuBuilder_FollowShareX, AppIcons.Follow, () => Run(MainFormCommand.X)),
             new(Strings.MainMenuBuilder_Discord, AppIcons.Discord, () => Run(MainFormCommand.Discord)),
+            new(Strings.MainMenuBuilder_UserManual, AppIcons.Help, OpenUserManual),
             new(Strings.MainMenuBuilder_About, AppIcons.Info, () => Run(MainFormCommand.About))
         };
     }
@@ -112,6 +113,7 @@ internal sealed class MainMenuBuilder
             Parent(Strings.MainMenuBuilder_RecentItems, AppIcons.RecentItems, BuildRecentItemsMenu,
                 ApplicationState.Settings.RecentTasksSave && ApplicationState.Settings.RecentTasksShowInTrayMenu && TaskManager.RecentManager.Tasks.Count > 0),
             Item(Strings.MainMenuBuilder_ActionsToolbar, AppIcons.Toolbar, () => TaskHelpers.ToggleActionsToolbar()),
+            Item(Strings.MainMenuBuilder_UserManual, AppIcons.Help, OpenUserManual),
             Item(Strings.MainMenuBuilder_ShowShareX, AppIcons.Window, MainWindowIntegration.Activate),
             Item(Strings.MainMenuBuilder_Exit, AppIcons.Exit, ApplicationLifecycle.ForceClose)
         };
@@ -601,6 +603,25 @@ internal sealed class MainMenuBuilder
     }
 
     private static void Run(MainFormCommand command) => MainWindowIntegration.ExecuteCommand(command);
+
+    /// <summary>
+    /// Opens the bundled Chinese user manual (docs folder next to the executable). Falls back to the
+    /// Markdown source when the HTML build is missing, and lets FileHelpers report a clear message
+    /// when neither exists (for example when running straight from a build output without docs).
+    /// </summary>
+    private static void OpenUserManual()
+    {
+        string docsDirectory = Path.Combine(AppContext.BaseDirectory, "docs");
+
+        string manualPath = Path.Combine(docsDirectory, "使用手册.html");
+
+        if (!File.Exists(manualPath))
+        {
+            manualPath = Path.Combine(docsDirectory, "使用手册.md");
+        }
+
+        FileHelpers.OpenFile(manualPath);
+    }
 
     private static MainMenuEntry Item(string header, string icon, Action execute, bool isVisible = true, byte[]? bitmapIcon = null) =>
         new(header, icon, execute, isVisible: isVisible, bitmapIcon: bitmapIcon);
