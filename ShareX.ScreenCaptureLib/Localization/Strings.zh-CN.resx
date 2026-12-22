@@ -566,7 +566,7 @@
     <value>上传 / 保存</value>
   </data>
   <data name="ScrollingCaptureWindow_Drag_hint" xml:space="preserve">
-    <value>在框内按住拖动或滚动滚轮</value>
+    <value>在框内按住拖动或滚动滚轮（结果截取整个窗口）</value>
   </data>
   <data name="ScrollingCaptureWindow_Confirm" xml:space="preserve">
     <value>完成</value>
@@ -584,7 +584,7 @@
     <value>请框选要滚动的区域...</value>
   </data>
   <data name="ScrollingCaptureWindow_Ready_to_drag" xml:space="preserve">
-    <value>框选完成：在框内按住拖动或滚动滚轮来滚动画面，完成后点「完成」</value>
+    <value>框选完成：在框内按住拖动或滚动滚轮，沿途截取整个窗口；完成后点「完成」</value>
   </data>
   <data name="ScrollingCaptureWindow_Cancelled" xml:space="preserve">
     <value>已取消滚动截图</value>

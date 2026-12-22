@@ -63,6 +63,7 @@ namespace ShareX.ScreenCaptureLib
         private Bitmap previousFrame;
         private WindowInfo selectedWindow;
         private Rectangle selectedRectangle;
+        private Rectangle captureRectangle;
         private IntPtr scrollTarget;
         private readonly RegionCaptureOptions regionCaptureOptions;
 
@@ -146,6 +147,15 @@ namespace ShareX.ScreenCaptureLib
             if (scrollTarget == IntPtr.Zero)
             {
                 scrollTarget = selectedWindow.Handle;
+            }
+
+            // The selection only picks the scroll target and the pointer hot spot. The stitched image covers the whole
+            // target window so whatever the window scrolls into view is captured, not just the selected slice.
+            Rectangle windowRect = selectedWindow.Rectangle;
+            captureRectangle = Rectangle.Intersect(CaptureHelpers.GetScreenBounds(), windowRect);
+            if (captureRectangle.Width <= 0 || captureRectangle.Height <= 0)
+            {
+                captureRectangle = selectedRectangle;
             }
 
             if (Options.StartDelay > 0)
@@ -286,7 +296,7 @@ namespace ShareX.ScreenCaptureLib
 
             while (true)
             {
-                Bitmap current = screenshot.CaptureRectangle(selectedRectangle);
+                Bitmap current = screenshot.CaptureRectangle(captureRectangle);
 
                 if (current == null)
                 {
