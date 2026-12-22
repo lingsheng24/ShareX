@@ -536,5 +536,56 @@ namespace ShareX.ScreenCaptureLib.Localization {
         public static string RegionCaptureWindow_FreehandRegion {
             get { return ResourceManager.GetString("RegionCaptureWindow_FreehandRegion", resourceCulture); }
         }
+        public static string ScrollingCaptureWindow_Drag_hint {
+            get { return ResourceManager.GetString("ScrollingCaptureWindow_Drag_hint", resourceCulture); }
+        }
+        public static string ScrollingCaptureWindow_Confirm {
+            get { return ResourceManager.GetString("ScrollingCaptureWindow_Confirm", resourceCulture); }
+        }
+        public static string ScrollingCaptureWindow_Captured_height {
+            get { return ResourceManager.GetString("ScrollingCaptureWindow_Captured_height", resourceCulture); }
+        }
+        public static string ScrollingCaptureWindow_Reached_bottom {
+            get { return ResourceManager.GetString("ScrollingCaptureWindow_Reached_bottom", resourceCulture); }
+        }
+        public static string ScrollingCaptureWindow_Reached_top {
+            get { return ResourceManager.GetString("ScrollingCaptureWindow_Reached_top", resourceCulture); }
+        }
+        public static string ScrollingCaptureWindow_Selecting_region {
+            get { return ResourceManager.GetString("ScrollingCaptureWindow_Selecting_region", resourceCulture); }
+        }
+        public static string ScrollingCaptureWindow_Ready_to_drag {
+            get { return ResourceManager.GetString("ScrollingCaptureWindow_Ready_to_drag", resourceCulture); }
+        }
+        public static string ScrollingCaptureWindow_Cancelled {
+            get { return ResourceManager.GetString("ScrollingCaptureWindow_Cancelled", resourceCulture); }
+        }
+        public static string ScrollingCaptureWindow_Prompt_title {
+            get { return ResourceManager.GetString("ScrollingCaptureWindow_Prompt_title", resourceCulture); }
+        }
+        public static string ScrollingCaptureWindow_Save {
+            get { return ResourceManager.GetString("ScrollingCaptureWindow_Save", resourceCulture); }
+        }
+        public static string ScrollingCaptureWindow_Upload {
+            get { return ResourceManager.GetString("ScrollingCaptureWindow_Upload", resourceCulture); }
+        }
+        public static string ScrollingCaptureWindow_Close {
+            get { return ResourceManager.GetString("ScrollingCaptureWindow_Close", resourceCulture); }
+        }
+        public static string ScrollingCaptureWindow_Saved_to {
+            get { return ResourceManager.GetString("ScrollingCaptureWindow_Saved_to", resourceCulture); }
+        }
+        public static string ScrollingCaptureWindow_Copied {
+            get { return ResourceManager.GetString("ScrollingCaptureWindow_Copied", resourceCulture); }
+        }
+        public static string ScrollingCaptureWindow_Save_failed {
+            get { return ResourceManager.GetString("ScrollingCaptureWindow_Save_failed", resourceCulture); }
+        }
+        public static string ScrollingCaptureWindow_Save_title {
+            get { return ResourceManager.GetString("ScrollingCaptureWindow_Save_title", resourceCulture); }
+        }
+        public static string ScrollingCaptureWindow_Starting {
+            get { return ResourceManager.GetString("ScrollingCaptureWindow_Starting", resourceCulture); }
+        }
     }
 }

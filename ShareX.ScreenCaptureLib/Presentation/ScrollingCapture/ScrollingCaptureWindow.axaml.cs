@@ -29,11 +29,13 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Media;
+using Avalonia.Platform.Storage;
 using ShareX.AvaloniaUI.Theming;
 using ShareX.HelpersLib;
 using ShareX.Icons;
 using System;
 using System.IO;
+using System.Threading;
 using System.Threading.Tasks;
 using AvaloniaBitmap = Avalonia.Media.Imaging.Bitmap;
 using DrawingBitmap = SkiaSharp.SKBitmap;
@@ -54,6 +56,18 @@ public partial class ScrollingCaptureWindow : Window
     private bool _isPanning;
     private Point _panStart;
     private Vector _panStartOffset;
+
+    private ScrollingCaptureRegionWindow? _regionWindow;
+    private ScrollDragState? _dragState;
+    private CancellationTokenSource? _manualLoopCts;
+    private Task? _loopTask;
+    private bool _manualActive;
+    private bool _confirming;
+    private int _pendingDy;
+    private double _pixelsPerStep = 64;
+    private int _lastDirection;
+    private bool _bottomReached;
+    private bool _topReached;
 
     public ScrollingCaptureWindow()
         : this(new ScrollingCaptureOptions(), null, null, null)
@@ -83,10 +97,9 @@ public partial class ScrollingCaptureWindow : Window
 
     public async Task StartStopAsync()
     {
-        if (_service.IsCapturing)
+        if (_manualActive)
         {
-            StatusText.Text = Localization.Strings.ScrollingCaptureWindow_Stopping_capture;
-            _service.StopCapture();
+            await ConfirmManualCaptureAsync();
             return;
         }
 
@@ -104,25 +117,29 @@ public partial class ScrollingCaptureWindow : Window
 
     private void OnActivated(object? sender, EventArgs e)
     {
-        if (_service.IsCapturing)
+        if (_manualActive && WindowState != Avalonia.Controls.WindowState.Minimized)
         {
-            StatusText.Text = Localization.Strings.ScrollingCaptureWindow_Stopping_capture;
-            _service.StopCapture();
+            // Bringing the main window back while the frame is still open ends the manual capture.
+            _ = CancelManualCaptureAsync();
         }
     }
 
     private void OnClosing(object? sender, WindowClosingEventArgs e)
     {
-        if (_service.IsCapturing)
+        if (_manualActive)
         {
             _closeRequested = true;
-            _service.StopCapture();
+            _ = CancelManualCaptureAsync();
             e.Cancel = true;
         }
     }
 
     private void OnClosed(object? sender, EventArgs e)
     {
+        _manualLoopCts?.Cancel();
+        _regionWindow?.CloseFromHost();
+        _regionWindow = null;
+        _dragState = null;
         _previewBitmap?.Dispose();
         _service.Dispose();
     }
@@ -131,6 +148,12 @@ public partial class ScrollingCaptureWindow : Window
     {
         _captureOperation = true;
         OptionsOverlay.IsVisible = false;
+        HidePrompt();
+        ResetPreview();
+        ResultSizeText.Text = string.Empty;
+        StatusText.Text = Localization.Strings.ScrollingCaptureWindow_Selecting_region;
+        StatusIcon.Icon = AppIcons.ScrollingCapture;
+        StatusIcon.Foreground = Brushes.DodgerBlue;
         WindowState = Avalonia.Controls.WindowState.Minimized;
 
         try
@@ -139,7 +162,7 @@ public partial class ScrollingCaptureWindow : Window
 
             if (await _service.SelectWindowAsync())
             {
-                await CaptureSelectedWindowAsync();
+                await BeginManualCaptureAsync();
             }
             else
             {
@@ -161,44 +184,300 @@ public partial class ScrollingCaptureWindow : Window
         }
     }
 
-    private async Task CaptureSelectedWindowAsync()
+    private async Task BeginManualCaptureAsync()
     {
         SetCaptureControlsEnabled(false);
         ResultSizeText.Text = string.Empty;
         ResetPreview();
-        StatusText.Text = Localization.Strings.ScrollingCaptureWindow_Capturing;
+        StatusText.Text = Localization.Strings.ScrollingCaptureWindow_Starting;
         StatusIcon.Icon = AppIcons.Loading;
         StatusIcon.Foreground = Brushes.DodgerBlue;
 
         try
         {
-            ScrollingCaptureStatus status = await _service.StartCaptureAsync();
-            SetStatus(status);
-            _playNotificationSound?.Invoke();
+            DrawingBitmap? initial = await _service.BeginManualCaptureAsync();
+
+            if (initial == null)
+            {
+                SetStatus(ScrollingCaptureStatus.Failed);
+                RestoreAndActivate();
+                return;
+            }
+
+            _pendingDy = 0;
+            _pixelsPerStep = 64;
+            _lastDirection = 0;
+            _bottomReached = false;
+            _topReached = false;
+            _confirming = false;
+            _manualActive = true;
+
+            ScrollingCaptureRegionWindow regionWindow = new ScrollingCaptureRegionWindow(_service.SelectedRectangle);
+            regionWindow.ConfirmRequested += OnRegionConfirmRequested;
+            regionWindow.CancelRequested += OnRegionCancelRequested;
+            _regionWindow = regionWindow;
+            _dragState = regionWindow.DragState;
+            regionWindow.Show();
+            regionWindow.UpdateProgress(initial.Height, null);
+
+            _manualLoopCts = new CancellationTokenSource();
+            _loopTask = RunDragScrollLoopAsync(_manualLoopCts.Token);
         }
         catch (Exception ex)
         {
             DebugHelper.WriteException(ex);
+            await CancelManualCaptureAsync();
             StatusText.Text = ex.Message;
+            SetStatus(ScrollingCaptureStatus.Failed);
+            ex.ShowError();
+        }
+    }
+
+    private void OnRegionConfirmRequested()
+    {
+        _ = ConfirmManualCaptureAsync();
+    }
+
+    private void OnRegionCancelRequested()
+    {
+        _ = CancelManualCaptureAsync();
+    }
+
+    private async Task RunDragScrollLoopAsync(CancellationToken token)
+    {
+        try
+        {
+            bool wasDragging = false;
+
+            while (!token.IsCancellationRequested)
+            {
+                ScrollDragState? state = _dragState;
+
+                if (state == null || _regionWindow == null)
+                {
+                    break;
+                }
+
+                bool dragging = state.IsDragging;
+                int dy = state.TakeDelta();
+
+                if (dragging && !wasDragging)
+                {
+                    // A fresh gesture starts without leftover movement from the previous drag.
+                    _pendingDy = 0;
+                }
+
+                wasDragging = dragging;
+
+                if (dy != 0)
+                {
+                }
+                if (dy != 0)
+                {
+                    _pendingDy += dy;
+
+                    // Dragging the pointer up moves the content up (scrolls towards the end); dragging down goes back.
+                    int direction = _pendingDy < 0 ? -1 : 1;
+
+                    if (_lastDirection != 0 && direction != _lastDirection)
+                    {
+                        _bottomReached = false;
+                        _topReached = false;
+                    }
+
+                    _lastDirection = direction;
+
+                    if ((direction < 0 && _bottomReached) || (direction > 0 && _topReached))
+                    {
+                        _pendingDy = 0;
+                    }
+                }
+
+                if (_pendingDy != 0)
+                {
+                    int threshold = Math.Max(12, (int)Math.Round(_pixelsPerStep));
+                    int direction = _pendingDy < 0 ? -1 : 1;
+
+                    if (Math.Abs(_pendingDy) >= threshold && !((direction < 0 && _bottomReached) || (direction > 0 && _topReached)))
+                    {
+                        _pendingDy += direction < 0 ? threshold : -threshold;
+                        await PerformScrollStepAsync(direction < 0, token);
+                        continue;
+                    }
+                }
+
+                await Task.Delay(12, token);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception ex)
+        {
+            DebugHelper.WriteException(ex);
+        }
+    }
+
+    private async Task PerformScrollStepAsync(bool scrollDown, CancellationToken token)
+    {
+        try
+        {
+            ScrollingCaptureStepOutcome outcome = await _service.StepAsync(scrollDown);
+
+            if (token.IsCancellationRequested || !_manualActive)
+            {
+                return;
+            }
+
+            switch (outcome.Result)
+            {
+                case ScrollingCaptureStepResult.Appended:
+                    if (outcome.AppendedPixels > 0)
+                    {
+                        _pixelsPerStep = Math.Clamp(outcome.AppendedPixels, 24, 480);
+                    }
+
+                    _regionWindow?.UpdateProgress(outcome.ResultHeight, null);
+                    break;
+
+                case ScrollingCaptureStepResult.NoChange:
+                    if (scrollDown)
+                    {
+                        _bottomReached = true;
+                    }
+                    else
+                    {
+                        _topReached = true;
+                    }
+
+                    _pendingDy = 0;
+                    _regionWindow?.UpdateProgress(outcome.ResultHeight, Localization.Strings.ScrollingCaptureWindow_Reached_bottom);
+                    break;
+
+                case ScrollingCaptureStepResult.NotOverlapping:
+                    // Content moved outside the stitched range (for example back above the starting position).
+                    _regionWindow?.UpdateProgress(outcome.ResultHeight, null);
+                    break;
+            }
+        }
+        catch (Exception ex)
+        {
+            DebugHelper.WriteException(ex);
+        }
+    }
+
+    private async Task ConfirmManualCaptureAsync()
+    {
+        if (!_manualActive || _confirming)
+        {
+            return;
+        }
+
+        _confirming = true;
+        _manualActive = false;
+
+        try
+        {
+            await StopManualLoopAsync();
+            CloseRegionWindow();
+
+            DrawingBitmap? result = _service.FinishManualCapture();
+            ScrollingCaptureStatus status = _service.Status;
+
+            if (_closeRequested)
+            {
+                Close();
+                return;
+            }
+
+            RestoreAndActivate();
+            SetCaptureControlsEnabled(true);
+            SetStatus(status);
+            LoadImage(result);
+
+            if (result != null)
+            {
+                ShowPrompt();
+                _regionWindow = null;
+                _playNotificationSound?.Invoke();
+            }
+
+            if (_service.Options.AutoUpload && result != null)
+            {
+                UploadResult();
+            }
+        }
+        catch (Exception ex)
+        {
+            DebugHelper.WriteException(ex);
             SetStatus(ScrollingCaptureStatus.Failed);
             ex.ShowError();
         }
         finally
         {
-            SetCaptureControlsEnabled(true);
-            LoadImage(_service.Result);
-            RestoreAndActivate();
+            _confirming = false;
+        }
+    }
+
+    private async Task CancelManualCaptureAsync()
+    {
+        if (!_manualActive)
+        {
+            return;
         }
 
-        if (_service.Options.AutoUpload)
-        {
-            UploadResult();
-        }
+        _manualActive = false;
+        await StopManualLoopAsync();
+        CloseRegionWindow();
+        _service.CancelManualCapture();
 
         if (_closeRequested)
         {
             Close();
+            return;
         }
+
+        RestoreAndActivate();
+        ResetPreview();
+        SetCaptureControlsEnabled(true);
+        ResultSizeText.Text = string.Empty;
+        StatusIcon.Icon = AppIcons.CircleDashed;
+        StatusIcon.Foreground = Brushes.Gray;
+        StatusText.Text = Localization.Strings.ScrollingCaptureWindow_Cancelled;
+    }
+
+    private async Task StopManualLoopAsync()
+    {
+        _manualLoopCts?.Cancel();
+
+        if (_loopTask != null)
+        {
+            try
+            {
+                await _loopTask;
+            }
+            catch
+            {
+            }
+
+            _loopTask = null;
+        }
+
+        _manualLoopCts?.Dispose();
+        _manualLoopCts = null;
+    }
+
+    private void CloseRegionWindow()
+    {
+        if (_regionWindow != null)
+        {
+            _regionWindow.ConfirmRequested -= OnRegionConfirmRequested;
+            _regionWindow.CancelRequested -= OnRegionCancelRequested;
+            _regionWindow.CloseFromHost();
+            _regionWindow = null;
+        }
+
+        _dragState = null;
     }
 
     private void SetCaptureControlsEnabled(bool enabled)
@@ -207,6 +486,10 @@ public partial class ScrollingCaptureWindow : Window
         OptionsButton.IsEnabled = enabled;
         UploadButton.IsEnabled = enabled && _service.Result != null;
         CopyButton.IsEnabled = enabled && _service.Result != null;
+        bool hasResult = _service.Result != null;
+        PromptCopyButton.IsEnabled = hasResult;
+        PromptSaveButton.IsEnabled = hasResult;
+        PromptUploadButton.IsEnabled = hasResult;
     }
 
     private void SetStatus(ScrollingCaptureStatus status)
@@ -231,6 +514,22 @@ public partial class ScrollingCaptureWindow : Window
         }
     }
 
+    private void ShowPrompt()
+    {
+        if (_service.Result == null)
+        {
+            return;
+        }
+
+        ResultPromptText.Text = $"{Localization.Strings.ScrollingCaptureWindow_Prompt_title} ({_service.Result.Width}×{_service.Result.Height})";
+        ResultPromptPanel.IsVisible = true;
+    }
+
+    private void HidePrompt()
+    {
+        ResultPromptPanel.IsVisible = false;
+    }
+
     private void LoadImage(DrawingBitmap? bitmap)
     {
         if (bitmap == null)
@@ -251,6 +550,7 @@ public partial class ScrollingCaptureWindow : Window
         ResultSizeText.Text = $"{bitmap.Width}x{bitmap.Height}";
         UploadButton.IsEnabled = true;
         CopyButton.IsEnabled = true;
+        SetCaptureControlsEnabled(true);
     }
 
     private void ResetPreview()
@@ -280,6 +580,7 @@ public partial class ScrollingCaptureWindow : Window
         if (_service.Result != null)
         {
             _uploadRequested?.Invoke((DrawingBitmap)_service.Result.Copy());
+            StatusText.Text = Localization.Strings.ScrollingCaptureWindow_Capture_successful;
         }
     }
 
@@ -288,6 +589,58 @@ public partial class ScrollingCaptureWindow : Window
         if (_service.Result != null)
         {
             ClipboardHelpers.CopyImage(_service.Result);
+            StatusIcon.Icon = AppIcons.CircleCheck;
+            StatusIcon.Foreground = Brushes.MediumSeaGreen;
+            StatusText.Text = Localization.Strings.ScrollingCaptureWindow_Copied;
+        }
+    }
+
+    private async Task SaveResultAsync()
+    {
+        DrawingBitmap? result = _service.Result;
+
+        if (result == null)
+        {
+            return;
+        }
+
+        try
+        {
+            IStorageFile? file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+            {
+                Title = Localization.Strings.ScrollingCaptureWindow_Save_title,
+                SuggestedFileName = $"ShareX_{DateTime.Now:yyyy-MM-dd_HH-mm-ss}.png",
+                DefaultExtension = "png",
+                FileTypeChoices =
+                [
+                    new FilePickerFileType("PNG") { Patterns = ["*.png"] }
+                ]
+            });
+
+            string? path = file?.TryGetLocalPath();
+
+            if (string.IsNullOrEmpty(path))
+            {
+                return;
+            }
+
+            await Task.Run(() =>
+            {
+                using FileStream stream = File.Create(path);
+                result.Save(stream, ImageFormat.Png);
+            });
+
+            StatusIcon.Icon = AppIcons.CircleCheck;
+            StatusIcon.Foreground = Brushes.MediumSeaGreen;
+            StatusText.Text = string.Format(Localization.Strings.ScrollingCaptureWindow_Saved_to, path);
+        }
+        catch (Exception ex)
+        {
+            DebugHelper.WriteException(ex);
+            StatusIcon.Icon = AppIcons.CircleX;
+            StatusIcon.Foreground = Brushes.IndianRed;
+            StatusText.Text = Localization.Strings.ScrollingCaptureWindow_Save_failed;
+            ex.ShowError();
         }
     }
 
@@ -296,6 +649,17 @@ public partial class ScrollingCaptureWindow : Window
     private void OnUploadClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => UploadResult();
 
     private void OnCopyClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => CopyResult();
+
+    private void OnPromptCopyClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => CopyResult();
+
+    private async void OnPromptSaveClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        await SaveResultAsync();
+    }
+
+    private void OnPromptUploadClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => UploadResult();
+
+    private void OnPromptCloseClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => HidePrompt();
 
     private void OnHelpClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => URLHelpers.OpenURL(Links.DocsScrollingScreenshot);
 
@@ -313,13 +677,8 @@ public partial class ScrollingCaptureWindow : Window
     private void OnSaveOptionsClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
     {
         ScrollingCaptureOptions options = _service.Options;
-        options.StartDelay = Value(StartDelayInput);
-        options.AutoScrollTop = AutoScrollTopInput.IsChecked == true;
-        options.ScrollDelay = Value(ScrollDelayInput);
         options.ScrollMethod = (ScrollMethod)Math.Max(0, ScrollMethodInput.SelectedIndex);
-        options.ScrollAmount = Value(ScrollAmountInput);
         options.AutoUpload = AutoUploadInput.IsChecked == true;
-        options.ShowRegion = ShowRegionInput.IsChecked == true;
         options.AutoIgnoreBottomEdge = AutoIgnoreBottomEdgeInput.IsChecked == true;
         OptionsOverlay.IsVisible = false;
     }
@@ -327,28 +686,10 @@ public partial class ScrollingCaptureWindow : Window
     private void LoadOptions()
     {
         ScrollingCaptureOptions options = _service.Options;
-        StartDelayInput.Value = options.StartDelay;
-        AutoScrollTopInput.IsChecked = options.AutoScrollTop;
-        ScrollDelayInput.Value = options.ScrollDelay;
         ScrollMethodInput.SelectedIndex = (int)options.ScrollMethod;
-        ScrollAmountInput.Value = options.ScrollAmount;
         AutoUploadInput.IsChecked = options.AutoUpload;
-        ShowRegionInput.IsChecked = options.ShowRegion;
         AutoIgnoreBottomEdgeInput.IsChecked = options.AutoIgnoreBottomEdge;
-        UpdateScrollAmountVisibility();
     }
-
-    private void OnScrollMethodChanged(object? sender, SelectionChangedEventArgs e) => UpdateScrollAmountVisibility();
-
-    private void UpdateScrollAmountVisibility()
-    {
-        bool isVisible = (ScrollMethod)ScrollMethodInput.SelectedIndex != ScrollMethod.PageDown;
-        ScrollAmountLabel.IsVisible = isVisible;
-        ScrollAmountInput.IsVisible = isVisible;
-        ScrollAmountHint.IsVisible = isVisible;
-    }
-
-    private static int Value(NumericUpDown input) => (int)(input.Value ?? 0);
 
     private void OnPreviewPointerPressed(object? sender, PointerPressedEventArgs e)
     {

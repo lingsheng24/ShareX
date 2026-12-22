@@ -20,11 +20,6 @@
             <Setter Property="FontWeight" Value="Normal"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
         </Style>
-        <Style Selector="TextBlock.option-hint">
-            <Setter Property="FontWeight" Value="Normal"/>
-            <Setter Property="Foreground" Value="{DynamicResource ShareX.Brush.Text.Secondary}"/>
-            <Setter Property="VerticalAlignment" Value="Center"/>
-        </Style>
     </Window.Styles>
 
         <Grid Background="{DynamicResource ShareX.Brush.Background.Main}">
@@ -109,6 +104,58 @@
                                        FontWeight="Normal"
                                        Foreground="{DynamicResource ShareX.Brush.Text.Secondary}"/>
                         </StackPanel>
+
+                        <!-- Shown only after the user confirms the captured range. -->
+                        <Border x:Name="ResultPromptPanel"
+                                ZIndex="5"
+                                IsVisible="False"
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Bottom"
+                                Margin="12"
+                                Padding="12,8"
+                                CornerRadius="10"
+                                Background="{DynamicResource ShareX.Brush.Background.Main}"
+                                BorderBrush="{DynamicResource ShareX.Brush.Border}"
+                                BorderThickness="1">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <controls:IconPresenter Icon="{x:Static icons:AppIcons.CircleCheck}"
+                                                        FontSize="17"
+                                                        VerticalAlignment="Center"
+                                                        Foreground="MediumSeaGreen"/>
+                                <TextBlock x:Name="ResultPromptText"
+                                           VerticalAlignment="Center"
+                                           Margin="0,0,4,0"
+                                           Text="{x:Static localization:Strings.ScrollingCaptureWindow_Prompt_title}"/>
+                                <Button x:Name="PromptCopyButton"
+                                        Classes="compact"
+                                        Click="OnPromptCopyClick">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <controls:IconPresenter Icon="{x:Static icons:AppIcons.Copy}"/>
+                                        <TextBlock Text="{x:Static localization:Strings.ScrollingCaptureWindow_Copy}"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button x:Name="PromptSaveButton"
+                                        Classes="compact"
+                                        Click="OnPromptSaveClick">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <controls:IconPresenter Icon="{x:Static icons:AppIcons.SaveAs}"/>
+                                        <TextBlock Text="{x:Static localization:Strings.ScrollingCaptureWindow_Save}"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button x:Name="PromptUploadButton"
+                                        Classes="compact"
+                                        Click="OnPromptUploadClick">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <controls:IconPresenter Icon="{x:Static icons:AppIcons.Upload}"/>
+                                        <TextBlock Text="{x:Static localization:Strings.ScrollingCaptureWindow_Upload}"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button x:Name="PromptCloseButton"
+                                        Classes="compact"
+                                        Click="OnPromptCloseClick"
+                                        Content="{x:Static localization:Strings.ScrollingCaptureWindow_Close}"/>
+                            </StackPanel>
+                        </Border>
                     </Grid>
                 </Border>
 
@@ -136,88 +183,40 @@
                     IsVisible="False"
                     Background="{DynamicResource ShareX.Brush.Overlay.Modal}">
                 <Border Classes="tool-panel"
-                        Width="500"
-                        MaxHeight="620"
+                        Width="460"
                         Padding="18"
                         HorizontalAlignment="Center"
                         VerticalAlignment="Center">
-                    <ScrollViewer HorizontalScrollBarVisibility="Disabled"
-                                  VerticalScrollBarVisibility="Auto">
-                        <Grid RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="14">
-                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
-                                <controls:IconPresenter Icon="{x:Static icons:AppIcons.Settings}"
-                                                        FontSize="20"
-                                                        Foreground="{DynamicResource ShareX.Brush.Accent.Icon}"/>
-                                <TextBlock Grid.Column="1"
-                                           Classes="section-heading"
-                                           Text="{x:Static localization:Strings.ScrollingCaptureWindow_Options_heading}"/>
-                            </Grid>
+                    <Grid RowDefinitions="Auto,Auto,Auto" RowSpacing="14">
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                            <controls:IconPresenter Icon="{x:Static icons:AppIcons.Settings}"
+                                                    FontSize="20"
+                                                    Foreground="{DynamicResource ShareX.Brush.Accent.Icon}"/>
+                            <TextBlock Grid.Column="1"
+                                       Classes="section-heading"
+                                       Text="{x:Static localization:Strings.ScrollingCaptureWindow_Options_heading}"/>
+                        </Grid>
 
-                            <Grid Grid.Row="1"
-                                  ColumnDefinitions="170,*,Auto"
-                                  RowDefinitions="Auto,Auto,Auto,Auto"
-                                  RowSpacing="9"
-                                  ColumnSpacing="8">
-                                <TextBlock Classes="option-label" Text="{x:Static localization:Strings.ScrollingCaptureWindow_Start_delay}"/>
-                                <NumericUpDown x:Name="StartDelayInput"
-                                               Grid.Column="1"
-                                               Minimum="100"
-                                               Maximum="5000"
-                                               Increment="100"
-                                               FormatString="0"/>
-                                <TextBlock Grid.Column="2" Classes="option-hint" Text="{x:Static localization:Strings.ScrollingCaptureWindow_Milliseconds}"/>
+                        <Grid Grid.Row="1"
+                              ColumnDefinitions="120,*"
+                              RowDefinitions="Auto"
+                              ColumnSpacing="8">
+                            <TextBlock Classes="option-label" Text="{x:Static localization:Strings.ScrollingCaptureWindow_Scroll_method}"/>
+                            <ComboBox x:Name="ScrollMethodInput"
+                                      Grid.Column="1" />
+                        </Grid>
 
-                                <TextBlock Grid.Row="1" Classes="option-label" Text="{x:Static localization:Strings.ScrollingCaptureWindow_Scroll_delay}"/>
-                                <NumericUpDown x:Name="ScrollDelayInput"
-                                               Grid.Row="1"
-                                               Grid.Column="1"
-                                               Minimum="100"
-                                               Maximum="5000"
-                                               Increment="100"
-                                               FormatString="0"/>
-                                <TextBlock Grid.Row="1" Grid.Column="2" Classes="option-hint" Text="{x:Static localization:Strings.ScrollingCaptureWindow_Milliseconds}"/>
-
-                                <TextBlock Grid.Row="2" Classes="option-label" Text="{x:Static localization:Strings.ScrollingCaptureWindow_Scroll_method}"/>
-                                <ComboBox x:Name="ScrollMethodInput"
-                                          Grid.Row="2"
-                                          Grid.Column="1"
-                                          Grid.ColumnSpan="2"
-                                          SelectionChanged="OnScrollMethodChanged"/>
-
-                                <TextBlock x:Name="ScrollAmountLabel"
-                                           Grid.Row="3"
-                                           Classes="option-label"
-                                           Text="{x:Static localization:Strings.ScrollingCaptureWindow_Scroll_amount}"/>
-                                <NumericUpDown x:Name="ScrollAmountInput"
-                                               Grid.Row="3"
-                                               Grid.Column="1"
-                                               Minimum="1"
-                                               Maximum="6"
-                                               Increment="1"
-                                               FormatString="0"/>
-                                <TextBlock x:Name="ScrollAmountHint"
-                                           Grid.Row="3"
-                                           Grid.Column="2"
-                                           Classes="option-hint"
-                                           Text="{x:Static localization:Strings.ScrollingCaptureWindow_Times}"/>
-                            </Grid>
-
-                            <StackPanel Grid.Row="2" Spacing="8">
-                                <CheckBox x:Name="AutoScrollTopInput" Content="{x:Static localization:Strings.ScrollingCaptureWindow_Automatically_scroll_to_top}"/>
-                                <CheckBox x:Name="AutoIgnoreBottomEdgeInput" Content="{x:Static localization:Strings.ScrollingCaptureWindow_Auto_ignore_bottom_edge}"/>
-                                <CheckBox x:Name="ShowRegionInput" Content="{x:Static localization:Strings.ScrollingCaptureWindow_Show_capture_region}"/>
-                                <CheckBox x:Name="AutoUploadInput" Content="{x:Static localization:Strings.ScrollingCaptureWindow_Automatically_upload_save}"/>
-                            </StackPanel>
-
-                            <StackPanel Grid.Row="3"
-                                        Orientation="Horizontal"
+                        <StackPanel Grid.Row="2" Spacing="8">
+                            <CheckBox x:Name="AutoIgnoreBottomEdgeInput" Content="{x:Static localization:Strings.ScrollingCaptureWindow_Auto_ignore_bottom_edge}"/>
+                            <CheckBox x:Name="AutoUploadInput" Content="{x:Static localization:Strings.ScrollingCaptureWindow_Automatically_upload_save}"/>
+                            <StackPanel Orientation="Horizontal"
                                         Spacing="8"
                                         HorizontalAlignment="Right">
                                 <Button Click="OnCancelOptionsClick" Content="{x:Static localization:Strings.ScrollingCaptureWindow_Cancel}"/>
                                 <Button Click="OnSaveOptionsClick" Content="{x:Static localization:Strings.ScrollingCaptureWindow_OK}"/>
                             </StackPanel>
-                        </Grid>
-                    </ScrollViewer>
+                        </StackPanel>
+                    </Grid>
                 </Border>
             </Border>
         </Grid>

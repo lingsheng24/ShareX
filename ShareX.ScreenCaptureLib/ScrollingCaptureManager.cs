@@ -34,19 +34,36 @@ using Bitmap = SkiaSharp.SKBitmap;
 
 namespace ShareX.ScreenCaptureLib
 {
+    public enum ScrollingCaptureStepResult
+    {
+        Appended,
+        NoChange,
+        NotOverlapping,
+        Failed
+    }
+
+    public readonly record struct ScrollingCaptureStepOutcome(ScrollingCaptureStepResult Result, int AppendedPixels, int ResultHeight);
+
+    /// <summary>
+    /// Manual scrolling capture: nothing is scrolled automatically. The overlay reports pointer drags and asks the
+    /// manager to advance the target window one notch at a time, merging each settled frame into a tall image.
+    /// </summary>
     internal class ScrollingCaptureManager : IDisposable
     {
+        private const uint WM_MOUSEWHEEL = 0x020A;
+        private const int WheelDelta = 120;
+
         public ScrollingCaptureOptions Options { get; private set; }
         public Bitmap Result { get; private set; }
         public bool IsCapturing { get; private set; }
+        public ScrollingCaptureStatus Status { get; private set; }
+        public Rectangle SelectedRectangle => selectedRectangle;
+        public WindowInfo SelectedWindow => selectedWindow;
 
-        private Bitmap lastScreenshot;
-        private Bitmap previousScreenshot;
-        private bool stopRequested;
-        private ScrollingCaptureStatus status;
-        private int bestMatchCount, bestMatchIndex, bestIgnoreBottomOffset;
+        private Bitmap previousFrame;
         private WindowInfo selectedWindow;
         private Rectangle selectedRectangle;
+        private IntPtr scrollTarget;
         private readonly RegionCaptureOptions regionCaptureOptions;
 
         public ScrollingCaptureManager(ScrollingCaptureOptions options, RegionCaptureOptions regionCaptureOptions = null)
@@ -57,172 +74,21 @@ namespace ShareX.ScreenCaptureLib
 
         public void Dispose()
         {
-            Reset();
+            CancelManualCapture();
         }
 
         private void Reset(bool keepResult = false)
         {
-            if (lastScreenshot != null)
+            if (previousFrame != null)
             {
-                lastScreenshot.Dispose();
-                lastScreenshot = null;
-            }
-
-            if (previousScreenshot != null)
-            {
-                previousScreenshot.Dispose();
-                previousScreenshot = null;
+                previousFrame.Dispose();
+                previousFrame = null;
             }
 
             if (!keepResult && Result != null)
             {
                 Result.Dispose();
                 Result = null;
-            }
-        }
-
-        public async Task<ScrollingCaptureStatus> StartCapture()
-        {
-            if (!IsCapturing && selectedWindow != null && !selectedRectangle.IsEmpty)
-            {
-                IsCapturing = true;
-                stopRequested = false;
-                status = ScrollingCaptureStatus.Failed;
-                bestMatchCount = 0;
-                bestMatchIndex = 0;
-                bestIgnoreBottomOffset = 0;
-                Reset();
-
-                ScrollingCaptureRegionWindow regionWindow = null;
-
-                if (Options.ShowRegion)
-                {
-                    regionWindow = new ScrollingCaptureRegionWindow(selectedRectangle);
-                    regionWindow.Show();
-                }
-
-                try
-                {
-                    // Scrolling relies on sending input to the foreground window. Windows can
-                    // refuse SetForegroundWindow, so retry until the target really owns focus;
-                    // otherwise the wheel would scroll the wrong window and the very first
-                    // frame comparison would wrongly report "reached the bottom".
-                    bool activated = false;
-                    for (int attempt = 0; attempt < 3 && !stopRequested; attempt++)
-                    {
-                        activated = selectedWindow.Activate();
-                        if (activated)
-                        {
-                            break;
-                        }
-
-                        await Task.Delay(150);
-                    }
-
-                    await Task.Delay(Options.StartDelay);
-
-                    if (Options.AutoScrollTop)
-                    {
-                        InputHelpers.SendKeyPress(VirtualKeyCode.HOME);
-                        NativeMethods.SendMessage(selectedWindow.Handle, (int)WindowsMessages.VSCROLL, (int)ScrollBarCommands.SB_TOP, 0);
-
-                        await Task.Delay(Options.ScrollDelay);
-                    }
-
-                    Screenshot screenshot = new Screenshot()
-                    {
-                        CaptureCursor = false
-                    };
-
-                    while (!stopRequested)
-                    {
-                        lastScreenshot = screenshot.CaptureRectangle(selectedRectangle);
-
-                        if (CompareLastTwoImages())
-                        {
-                            break;
-                        }
-
-                        switch (Options.ScrollMethod)
-                        {
-                            case ScrollMethod.MouseWheel:
-                                InputHelpers.SendMouseWheel(-120 * Options.ScrollAmount);
-                                break;
-                            case ScrollMethod.DownArrow:
-                                for (int i = 0; i < Options.ScrollAmount; i++)
-                                {
-                                    InputHelpers.SendKeyPress(VirtualKeyCode.DOWN);
-                                }
-                                break;
-                            case ScrollMethod.PageDown:
-                                InputHelpers.SendKeyPress(VirtualKeyCode.NEXT);
-                                break;
-                            case ScrollMethod.ScrollMessage:
-                                for (int i = 0; i < Options.ScrollAmount; i++)
-                                {
-                                    NativeMethods.SendMessage(selectedWindow.Handle, (int)WindowsMessages.VSCROLL, (int)ScrollBarCommands.SB_LINEDOWN, 0);
-                                }
-                                break;
-                        }
-
-                        Stopwatch timer = Stopwatch.StartNew();
-
-                        if (lastScreenshot != null)
-                        {
-                            Bitmap newResult = await CombineImagesAsync(Result, lastScreenshot);
-
-                            if (newResult != null)
-                            {
-                                Result?.Dispose();
-                                Result = newResult;
-                            }
-                            else
-                            {
-                                break;
-                            }
-                        }
-
-                        if (stopRequested)
-                        {
-                            break;
-                        }
-
-                        if (lastScreenshot != null)
-                        {
-                            if (previousScreenshot != null)
-                            {
-                                previousScreenshot.Dispose();
-                            }
-
-                            previousScreenshot = lastScreenshot;
-                            lastScreenshot = null;
-                        }
-
-                        int delay = Options.ScrollDelay - (int)timer.ElapsedMilliseconds;
-
-                        if (delay > 0)
-                        {
-                            await Task.Delay(delay);
-                        }
-                    }
-                }
-                finally
-                {
-                    regionWindow?.Close();
-
-                    Reset(true);
-                    IsCapturing = false;
-                }
-            }
-
-            return status;
-        }
-
-        public void StopCapture()
-        {
-            if (IsCapturing)
-            {
-                stopRequested = true;
             }
         }
 
@@ -245,60 +111,281 @@ namespace ShareX.ScreenCaptureLib
             return selectedWindow != null;
         }
 
-        private bool IsScrollReachedBottom(IntPtr handle)
+        /// <summary>
+        /// Prepares a manual capture: activates the target window, resolves which window receives scroll messages and
+        /// captures the first frame. It deliberately does not scroll anything.
+        /// </summary>
+        public async Task<Bitmap> BeginManualCaptureAsync()
         {
-            SCROLLINFO scrollInfo = new SCROLLINFO();
-            scrollInfo.cbSize = (uint)Marshal.SizeOf(scrollInfo);
-            scrollInfo.fMask = (uint)(ScrollInfoMask.SIF_RANGE | ScrollInfoMask.SIF_PAGE | ScrollInfoMask.SIF_TRACKPOS);
-
-            if (NativeMethods.GetScrollInfo(handle, (int)SBOrientation.SB_VERT, ref scrollInfo))
+            if (IsCapturing || selectedWindow == null || selectedRectangle.IsEmpty)
             {
-                return scrollInfo.nMax == scrollInfo.nTrackPos + scrollInfo.nPage - 1;
+                return null;
             }
 
-            return CompareLastTwoImages();
-        }
+            IsCapturing = true;
+            Status = ScrollingCaptureStatus.Failed;
+            Reset();
 
-        private bool CompareLastTwoImages()
-        {
-            if (lastScreenshot != null && previousScreenshot != null)
+            for (int attempt = 0; attempt < 3; attempt++)
             {
-                return SkiaImageHelpers.CompareImages(lastScreenshot, previousScreenshot);
+                if (selectedWindow.Activate())
+                {
+                    break;
+                }
+
+                await Task.Delay(120);
             }
 
-            return false;
-        }
-
-        private async Task<Bitmap> CombineImagesAsync(Bitmap result, Bitmap currentImage)
-        {
-            return await Task.Run(() => CombineImages(result, currentImage));
-        }
-
-        private static unsafe int CompareRows(IntPtr first, IntPtr second, int count)
-            => new ReadOnlySpan<byte>(first.ToPointer(), count).SequenceEqual(new ReadOnlySpan<byte>(second.ToPointer(), count)) ? 0 : 1;
-
-        private unsafe Bitmap CombineImages(Bitmap result, Bitmap currentImage)
-        {
-            if (result == null)
+            // The deepest window under the centre of the selection usually owns the scrolling surface. DefWindowProc
+            // forwards unhandled wheel and key messages to the parent, and StepAsync falls back to the top-level
+            // window when this child does not react.
+            Point center = new Point(
+                selectedRectangle.X + selectedRectangle.Width / 2,
+                selectedRectangle.Y + selectedRectangle.Height / 2);
+            scrollTarget = WindowFromPoint(center);
+            if (scrollTarget == IntPtr.Zero)
             {
-                status = ScrollingCaptureStatus.Successful;
-
-                return currentImage.Copy();
+                scrollTarget = selectedWindow.Handle;
             }
 
-            // Rows of both images are addressed with the result's stride below. Each capture is clipped to the current screen, so
-            // a display that changes size mid-capture gives a frame that cannot be stitched on, and comparing it would read past
-            // its pixel buffer. It is treated like a frame with no match: the capture ends with what it has.
+            if (Options.StartDelay > 0)
+            {
+                await Task.Delay(Math.Min(Options.StartDelay, 800));
+            }
+
+            Bitmap initial = await CaptureSettledAsync();
+
+            if (initial == null)
+            {
+                IsCapturing = false;
+                return null;
+            }
+
+            Result = initial;
+            previousFrame = initial.Copy();
+            Status = ScrollingCaptureStatus.Successful;
+            return Result;
+        }
+
+        /// <summary>
+        /// Advances the target by one scroll step and merges the settled frame. <paramref name="scrollDown"/> is
+        /// true when the content should move up (dragging the frame upwards reveals what is below).
+        /// </summary>
+        public async Task<ScrollingCaptureStepOutcome> StepAsync(bool scrollDown)
+        {
+            if (!IsCapturing || Result == null)
+            {
+                return new ScrollingCaptureStepOutcome(ScrollingCaptureStepResult.Failed, 0, 0);
+            }
+
+            SendScroll(scrollDown);
+            Bitmap frame = await CaptureSettledAsync();
+
+            if (frame != null && IsUnchanged(frame) && scrollTarget != selectedWindow.Handle)
+            {
+                // Some applications only handle wheel/key messages on their top-level frame.
+                IntPtr originalTarget = scrollTarget;
+                scrollTarget = selectedWindow.Handle;
+                SendScroll(scrollDown);
+                Bitmap retry = await CaptureSettledAsync();
+
+                if (retry != null && !IsUnchanged(retry))
+                {
+                    frame.Dispose();
+                    frame = retry;
+                }
+                else
+                {
+                    retry?.Dispose();
+                    scrollTarget = originalTarget;
+                }
+            }
+
+            if (frame == null)
+            {
+                return new ScrollingCaptureStepOutcome(ScrollingCaptureStepResult.Failed, 0, Result.Height);
+            }
+
+            if (IsUnchanged(frame))
+            {
+                frame.Dispose();
+                return new ScrollingCaptureStepOutcome(ScrollingCaptureStepResult.NoChange, 0, Result.Height);
+            }
+
+            Bitmap merged = TryMerge(Result, frame, out int appended);
+
+            if (merged != null)
+            {
+                Result.Dispose();
+                Result = merged;
+                Status = ScrollingCaptureStatus.Successful;
+                ReplacePreviousFrame(frame);
+                return new ScrollingCaptureStepOutcome(ScrollingCaptureStepResult.Appended, appended, Result.Height);
+            }
+
+            ReplacePreviousFrame(frame);
+            return new ScrollingCaptureStepOutcome(ScrollingCaptureStepResult.NotOverlapping, 0, Result.Height);
+        }
+
+        /// <summary>Ends the manual capture and hands the stitched image to the caller.</summary>
+        public Bitmap FinishManualCapture()
+        {
+            if (IsCapturing)
+            {
+                IsCapturing = false;
+                if (previousFrame != null)
+                {
+                    previousFrame.Dispose();
+                    previousFrame = null;
+                }
+
+                if (Result != null)
+                {
+                    Status = ScrollingCaptureStatus.Successful;
+                }
+            }
+
+            return Result;
+        }
+
+        public void CancelManualCapture()
+        {
+            IsCapturing = false;
+            Reset();
+            Status = ScrollingCaptureStatus.Failed;
+        }
+
+        private void ReplacePreviousFrame(Bitmap frame)
+        {
+            previousFrame?.Dispose();
+            previousFrame = frame;
+        }
+
+        private bool IsUnchanged(Bitmap frame)
+        {
+            return previousFrame != null && frame != null && SkiaImageHelpers.CompareImages(frame, previousFrame);
+        }
+
+        /// <summary>
+        /// Captures the selection until two consecutive frames are identical (an animation or smooth scroll has
+        /// settled), or until the safety timeout is reached.
+        /// </summary>
+        private async Task<Bitmap> CaptureSettledAsync()
+        {
+            const int initialDelay = 55;
+            const int pollInterval = 45;
+            const int maxWait = 900;
+            const int requiredStableFrames = 2;
+
+            Screenshot screenshot = new Screenshot() { CaptureCursor = false };
+            Bitmap frame = null;
+            int stableFrames = 0;
+            Stopwatch timer = Stopwatch.StartNew();
+
+            await Task.Delay(initialDelay);
+
+            while (true)
+            {
+                Bitmap current = screenshot.CaptureRectangle(selectedRectangle);
+
+                if (current == null)
+                {
+                    frame?.Dispose();
+                    return null;
+                }
+
+                if (frame == null)
+                {
+                    frame = current;
+                }
+                else if (SkiaImageHelpers.CompareImages(frame, current))
+                {
+                    current.Dispose();
+                    stableFrames++;
+
+                    if (stableFrames >= requiredStableFrames)
+                    {
+                        break;
+                    }
+                }
+                else
+                {
+                    frame.Dispose();
+                    frame = current;
+                    stableFrames = 0;
+                }
+
+                if (timer.ElapsedMilliseconds >= maxWait)
+                {
+                    break;
+                }
+
+                await Task.Delay(pollInterval);
+            }
+
+            return frame;
+        }
+
+        private void SendScroll(bool scrollDown)
+        {
+            if (selectedWindow == null)
+            {
+                return;
+            }
+
+            IntPtr target = scrollTarget != IntPtr.Zero ? scrollTarget : selectedWindow.Handle;
+            SendMessageTimeoutFlags flags = SendMessageTimeoutFlags.SMTO_ABORTIFHUNG;
+            int centerX = selectedRectangle.X + selectedRectangle.Width / 2;
+            int centerY = selectedRectangle.Y + selectedRectangle.Height / 2;
+
+            switch (Options.ScrollMethod)
+            {
+                case ScrollMethod.DownArrow:
+                    SendKey(target, (int)VirtualKeyCode.DOWN);
+                    break;
+                case ScrollMethod.PageDown:
+                    SendKey(target, (int)VirtualKeyCode.NEXT);
+                    break;
+                case ScrollMethod.ScrollMessage:
+                    NativeMethods.SendMessageTimeout(target, (int)WindowsMessages.VSCROLL,
+                        (int)(scrollDown ? ScrollBarCommands.SB_LINEDOWN : ScrollBarCommands.SB_LINEUP), 0,
+                        flags, 250, out _);
+                    break;
+                default:
+                    int delta = scrollDown ? -WheelDelta : WheelDelta;
+                    IntPtr wParam = (IntPtr)((delta & 0xFFFF) << 16);
+                    IntPtr lParam = (IntPtr)(((centerY & 0xFFFF) << 16) | (centerX & 0xFFFF));
+                    IntPtr sr = NativeMethods.SendMessageTimeout(target, WM_MOUSEWHEEL, wParam, lParam, flags, 250, out _);
+                    break;
+            }
+        }
+
+        private void SendKey(IntPtr target, int virtualKey)
+        {
+            NativeMethods.SendMessageTimeout(target, (int)KeyEvent.WM_KEYDOWN, virtualKey, 0,
+                SendMessageTimeoutFlags.SMTO_ABORTIFHUNG, 250, out _);
+            NativeMethods.SendMessageTimeout(target, (int)KeyEvent.WM_KEYUP, virtualKey, 0,
+                SendMessageTimeoutFlags.SMTO_ABORTIFHUNG, 250, out _);
+        }
+
+        /// <summary>
+        /// Finds how <paramref name="currentImage"/> overlaps the bottom of <paramref name="result"/> and appends the
+        /// new rows. Unlike the old automatic capture this never guesses a match: without a real overlap the frame is
+        /// rejected, so scrolling back up (or past unrendered content) cannot corrupt the stitched result.
+        /// </summary>
+        private unsafe Bitmap TryMerge(Bitmap result, Bitmap currentImage, out int appendedHeight)
+        {
+            appendedHeight = 0;
+
             if (currentImage.Width != result.Width || currentImage.Height > result.Height)
             {
-                status = ScrollingCaptureStatus.Failed;
-
                 return null;
             }
 
             int matchCount = 0;
             int matchIndex = 0;
-            int matchLimit = currentImage.Height / 2;
+            int matchLimit = Math.Max(1, currentImage.Height / 2);
+            int minimumMatch = Math.Min(Math.Max(4, currentImage.Height / 16), matchLimit);
 
             int ignoreSideOffset = Math.Max(50, currentImage.Width / 20);
             ignoreSideOffset = Math.Min(ignoreSideOffset, currentImage.Width / 3);
@@ -329,8 +416,6 @@ namespace ShareX.ScreenCaptureLib
                         break;
                     }
                 }
-
-                ignoreBottomOffset = Math.Max(ignoreBottomOffset, bestIgnoreBottomOffset);
             }
 
             ignoreBottomOffset = Math.Min(ignoreBottomOffset, ignoreBottomOffsetMax);
@@ -360,56 +445,37 @@ namespace ShareX.ScreenCaptureLib
                 }
             }
 
-            bool bestGuess = false;
-
-            if (matchCount == 0 && bestMatchCount > 0)
+            if (matchCount < minimumMatch)
             {
-                matchCount = bestMatchCount;
-                matchIndex = bestMatchIndex;
-                ignoreBottomOffset = bestIgnoreBottomOffset;
-                bestGuess = true;
+                return null;
             }
 
-            if (matchCount > 0)
+            int matchHeight = currentImage.Height - matchIndex - 1;
+
+            if (matchHeight <= 0)
             {
-                int matchHeight = currentImage.Height - matchIndex - 1;
-
-                if (matchHeight > 0)
-                {
-                    if (matchCount > bestMatchCount)
-                    {
-                        bestMatchCount = matchCount;
-                        bestMatchIndex = matchIndex;
-                        bestIgnoreBottomOffset = ignoreBottomOffset;
-                    }
-
-                    Bitmap newResult = SkiaImageHelpers.CreateBitmap(result.Width, result.Height - ignoreBottomOffset + matchHeight);
-
-                    using (SKCanvas g = new(newResult))
-                    using (SKPaint paint = new() { BlendMode = SKBlendMode.Src })
-                    {
-                        g.DrawBitmap(result, SKRect.Create(0, 0, result.Width, result.Height - ignoreBottomOffset),
-                            SKRect.Create(0, 0, result.Width, result.Height - ignoreBottomOffset), paint);
-                        g.DrawBitmap(currentImage, SKRect.Create(0, matchIndex + 1, currentImage.Width, matchHeight),
-                            SKRect.Create(0, result.Height - ignoreBottomOffset, currentImage.Width, matchHeight), paint);
-                    }
-
-                    if (bestGuess)
-                    {
-                        status = ScrollingCaptureStatus.PartiallySuccessful;
-                    }
-                    else if (status != ScrollingCaptureStatus.PartiallySuccessful)
-                    {
-                        status = ScrollingCaptureStatus.Successful;
-                    }
-
-                    return newResult;
-                }
+                return null;
             }
 
-            status = ScrollingCaptureStatus.Failed;
+            Bitmap newResult = SkiaImageHelpers.CreateBitmap(result.Width, result.Height - ignoreBottomOffset + matchHeight);
 
-            return null;
+            using (SKCanvas g = new(newResult))
+            using (SKPaint paint = new() { BlendMode = SKBlendMode.Src })
+            {
+                g.DrawBitmap(result, SKRect.Create(0, 0, result.Width, result.Height - ignoreBottomOffset),
+                    SKRect.Create(0, 0, result.Width, result.Height - ignoreBottomOffset), paint);
+                g.DrawBitmap(currentImage, SKRect.Create(0, matchIndex + 1, currentImage.Width, matchHeight),
+                    SKRect.Create(0, result.Height - ignoreBottomOffset, currentImage.Width, matchHeight), paint);
+            }
+
+            appendedHeight = Math.Max(0, matchHeight - ignoreBottomOffset);
+            return newResult;
         }
+
+        private static unsafe int CompareRows(IntPtr first, IntPtr second, int count)
+            => new ReadOnlySpan<byte>(first.ToPointer(), count).SequenceEqual(new ReadOnlySpan<byte>(second.ToPointer(), count)) ? 0 : 1;
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr WindowFromPoint(Point point);
     }
 }
