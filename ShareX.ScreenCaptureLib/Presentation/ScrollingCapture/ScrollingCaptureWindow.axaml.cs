@@ -68,6 +68,7 @@ public partial class ScrollingCaptureWindow : Window
     private int _lastDirection;
     private bool _bottomReached;
     private bool _topReached;
+    private Avalonia.Controls.WindowState _windowStateBeforeMinimize = Avalonia.Controls.WindowState.Normal;
 
     public ScrollingCaptureWindow()
         : this(new ScrollingCaptureOptions(), null, null, null)
@@ -154,6 +155,12 @@ public partial class ScrollingCaptureWindow : Window
         StatusText.Text = Localization.Strings.ScrollingCaptureWindow_Selecting_region;
         StatusIcon.Icon = AppIcons.ScrollingCapture;
         StatusIcon.Foreground = Brushes.DodgerBlue;
+
+        if (WindowState != Avalonia.Controls.WindowState.Minimized)
+        {
+            _windowStateBeforeMinimize = WindowState;
+        }
+
         WindowState = Avalonia.Controls.WindowState.Minimized;
 
         try
@@ -565,7 +572,11 @@ public partial class ScrollingCaptureWindow : Window
 
     private void RestoreAndActivate()
     {
-        WindowState = Avalonia.Controls.WindowState.Normal;
+        // Return to the state the window had before capture instead of forcing Normal,
+        // so a maximized capture window keeps its size and position.
+        WindowState = _windowStateBeforeMinimize == Avalonia.Controls.WindowState.Minimized
+            ? Avalonia.Controls.WindowState.Normal
+            : _windowStateBeforeMinimize;
 
         if (!IsVisible)
         {
