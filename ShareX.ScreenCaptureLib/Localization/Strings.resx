@@ -579,7 +579,7 @@
     <value>Upload / Save</value>
   </data>
   <data name="ScrollingCaptureWindow_Drag_hint" xml:space="preserve">
-    <value>Drag inside the frame to scroll</value>
+    <value>Drag or use the mouse wheel inside the frame to scroll</value>
   </data>
   <data name="ScrollingCaptureWindow_Confirm" xml:space="preserve">
     <value>Done</value>
@@ -597,7 +597,7 @@
     <value>Select the area to scroll...</value>
   </data>
   <data name="ScrollingCaptureWindow_Ready_to_drag" xml:space="preserve">
-    <value>Region selected. Drag inside the frame to scroll, then click Done.</value>
+    <value>Region selected. Drag or use the mouse wheel inside the frame to scroll, then click Done.</value>
   </data>
   <data name="ScrollingCaptureWindow_Cancelled" xml:space="preserve">
     <value>Scroll capture cancelled</value>

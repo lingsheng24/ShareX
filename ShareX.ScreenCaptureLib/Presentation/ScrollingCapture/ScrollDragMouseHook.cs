@@ -41,7 +41,10 @@ namespace ShareX.ScreenCaptureLib;
 /// </summary>
 internal sealed class ScrollDragState
 {
+    public const int WheelDelta = 120;
+
     private int _accumulatedDy;
+    private int _wheelRemainder;
     private int _lastY;
     private volatile bool _dragging;
 
@@ -68,6 +71,39 @@ internal sealed class ScrollDragState
 
     public int TakeDelta() => Interlocked.Exchange(ref _accumulatedDy, 0);
 
+    public void AddWheel(int delta)
+    {
+        if (delta != 0)
+        {
+            Interlocked.Add(ref _wheelRemainder, delta);
+        }
+    }
+
+    /// <summary>
+    /// Returns the signed number of full wheel notches collected since the last call. Positive means the wheel was
+    /// rolled away from the user (scroll towards the top), negative means towards the user (scroll down). Sub-notch
+    /// remainders from high-resolution wheels are kept for the next call.
+    /// </summary>
+    public int TakeWheelNotches()
+    {
+        int total = Interlocked.Exchange(ref _wheelRemainder, 0);
+
+        if (total == 0)
+        {
+            return 0;
+        }
+
+        int notches = total / WheelDelta;
+        int remainder = total - notches * WheelDelta;
+
+        if (remainder != 0)
+        {
+            Interlocked.Add(ref _wheelRemainder, remainder);
+        }
+
+        return notches;
+    }
+
     public void End()
     {
         _dragging = false;
@@ -87,6 +123,8 @@ internal sealed class ScrollDragMouseHook : IDisposable
     private const int WM_LBUTTONUP = 0x0202;
     private const int WM_RBUTTONDOWN = 0x0204;
     private const int WM_RBUTTONUP = 0x0205;
+    private const int WM_MOUSEWHEEL = 0x020A;
+    private const int WM_MOUSEHWHEEL = 0x020E;
 
     private readonly HookProc _callback;
     private readonly ScrollDragState _state;
@@ -182,6 +220,24 @@ internal sealed class ScrollDragMouseHook : IDisposable
             int x = Marshal.ReadInt32(data);
             int y = Marshal.ReadInt32(data, 4);
             int mouseMessage = message.ToInt32();
+
+            if (mouseMessage == WM_MOUSEWHEEL || mouseMessage == WM_MOUSEHWHEEL)
+            {
+                if (_state.Region.Contains(x, y))
+                {
+                    if (mouseMessage == WM_MOUSEWHEEL)
+                    {
+                        // MSLLHOOKSTRUCT.mouseData high word holds the signed wheel delta.
+                        int wheelDelta = (short)(Marshal.ReadInt32(data, 8) >> 16);
+                        _state.AddWheel(wheelDelta);
+                    }
+
+                    // Swallow the wheel inside the aperture so the capture loop owns the scroll and can stitch each frame.
+                    return (IntPtr)1;
+                }
+
+                return CallNextHookEx(_handle, code, message, data);
+            }
 
             if (!_state.IsDragging)
             {
