@@ -200,7 +200,13 @@ namespace ShareX.HelpersLib
                 return true;
             }
 
-            NativeMethods.ShowWindow(Handle, (int)WindowShowStyle.Restore);
+            // Only minimized windows need restoring. SW_RESTORE also un-maximizes a maximized window,
+            // which would resize the window during a capture and break the selected region.
+            if (NativeMethods.IsIconic(Handle))
+            {
+                NativeMethods.ShowWindow(Handle, (int)WindowShowStyle.Restore);
+            }
+
             NativeMethods.SetForegroundWindow(Handle);
 
             if (NativeMethods.GetForegroundWindow() == Handle)
