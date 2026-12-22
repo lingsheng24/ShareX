@@ -48,6 +48,7 @@ public partial class ScrollingCaptureRegionWindow : Window
     private const int GapPixels = 6;
     private const int RegionDiff = 4;
     private const int RegionOr = 2;
+    private const uint WdaExcludeFromCapture = 0x00000011;
 
     private readonly DrawingRectangle _regionRectangle;
     private readonly int _frameWidth;
@@ -85,7 +86,12 @@ public partial class ScrollingCaptureRegionWindow : Window
         ConfigureGeometry();
         ApplyToolWindowStyle();
         ApplyNativeFrameRegion();
-        Dispatcher.UIThread.Post(ApplyNativeFrameRegion, DispatcherPriority.Loaded);
+        ApplyCaptureExclusion();
+        Dispatcher.UIThread.Post(() =>
+        {
+            ApplyNativeFrameRegion();
+            ApplyCaptureExclusion();
+        }, DispatcherPriority.Loaded);
 
         try
         {
@@ -276,6 +282,27 @@ public partial class ScrollingCaptureRegionWindow : Window
         }
     }
 
+    private void ApplyCaptureExclusion()
+    {
+        IntPtr handle = TryGetPlatformHandle()?.Handle ?? IntPtr.Zero;
+
+        if (handle == IntPtr.Zero)
+        {
+            return;
+        }
+
+        // The full-window capture reads the screen with BitBlt; exclude this frame and its control bar so the
+        // captured frames only contain the target window, never the overlay chrome. Requires Windows 10 2004+;
+        // older builds simply keep the overlay visible in captures.
+        try
+        {
+            SetWindowDisplayAffinity(handle, WdaExcludeFromCapture);
+        }
+        catch
+        {
+        }
+    }
+
     private static void DeleteRegion(IntPtr region)
     {
         if (region != IntPtr.Zero)
@@ -295,4 +322,7 @@ public partial class ScrollingCaptureRegionWindow : Window
 
     [DllImport("user32.dll")]
     private static extern int SetWindowRgn(IntPtr windowHandle, IntPtr regionHandle, bool redraw);
+
+    [DllImport("user32.dll")]
+    private static extern bool SetWindowDisplayAffinity(IntPtr windowHandle, uint affinity);
 }
