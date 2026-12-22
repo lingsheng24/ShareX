@@ -24,6 +24,7 @@
 #endregion License Information (GPL v3)
 
 using System;
+using System.Drawing;
 using System.Threading.Tasks;
 using Bitmap = SkiaSharp.SKBitmap;
 
@@ -36,6 +37,8 @@ public sealed class ScrollingCaptureService : IDisposable
     public ScrollingCaptureOptions Options { get; }
     public Bitmap Result => _manager.Result;
     public bool IsCapturing => _manager.IsCapturing;
+    public ScrollingCaptureStatus Status => _manager.Status;
+    public Rectangle SelectedRectangle => _manager.SelectedRectangle;
 
     public ScrollingCaptureService(ScrollingCaptureOptions options, RegionCaptureOptions regionCaptureOptions = null)
     {
@@ -45,9 +48,13 @@ public sealed class ScrollingCaptureService : IDisposable
 
     public Task<bool> SelectWindowAsync() => _manager.SelectWindowAsync();
 
-    public Task<ScrollingCaptureStatus> StartCaptureAsync() => _manager.StartCapture();
+    public Task<Bitmap> BeginManualCaptureAsync() => _manager.BeginManualCaptureAsync();
 
-    public void StopCapture() => _manager.StopCapture();
+    public Task<ScrollingCaptureStepOutcome> StepAsync(bool scrollDown) => _manager.StepAsync(scrollDown);
+
+    public Bitmap FinishManualCapture() => _manager.FinishManualCapture();
+
+    public void CancelManualCapture() => _manager.CancelManualCapture();
 
     public void Dispose() => _manager.Dispose();
 }

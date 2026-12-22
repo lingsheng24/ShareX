@@ -578,4 +578,55 @@
   <data name="ScrollingCaptureWindow_Upload_Save" xml:space="preserve">
     <value>Upload / Save</value>
   </data>
+  <data name="ScrollingCaptureWindow_Drag_hint" xml:space="preserve">
+    <value>Drag inside the frame to scroll</value>
+  </data>
+  <data name="ScrollingCaptureWindow_Confirm" xml:space="preserve">
+    <value>Done</value>
+  </data>
+  <data name="ScrollingCaptureWindow_Captured_height" xml:space="preserve">
+    <value>Captured height: {0} px</value>
+  </data>
+  <data name="ScrollingCaptureWindow_Reached_bottom" xml:space="preserve">
+    <value>Reached the bottom</value>
+  </data>
+  <data name="ScrollingCaptureWindow_Reached_top" xml:space="preserve">
+    <value>Reached the top</value>
+  </data>
+  <data name="ScrollingCaptureWindow_Selecting_region" xml:space="preserve">
+    <value>Select the area to scroll...</value>
+  </data>
+  <data name="ScrollingCaptureWindow_Ready_to_drag" xml:space="preserve">
+    <value>Region selected. Drag inside the frame to scroll, then click Done.</value>
+  </data>
+  <data name="ScrollingCaptureWindow_Cancelled" xml:space="preserve">
+    <value>Scroll capture cancelled</value>
+  </data>
+  <data name="ScrollingCaptureWindow_Prompt_title" xml:space="preserve">
+    <value>Capture range confirmed. Choose an action:</value>
+  </data>
+  <data name="ScrollingCaptureWindow_Save" xml:space="preserve">
+    <value>Save</value>
+  </data>
+  <data name="ScrollingCaptureWindow_Upload" xml:space="preserve">
+    <value>Upload</value>
+  </data>
+  <data name="ScrollingCaptureWindow_Close" xml:space="preserve">
+    <value>Close</value>
+  </data>
+  <data name="ScrollingCaptureWindow_Saved_to" xml:space="preserve">
+    <value>Saved to: {0}</value>
+  </data>
+  <data name="ScrollingCaptureWindow_Copied" xml:space="preserve">
+    <value>Copied to clipboard</value>
+  </data>
+  <data name="ScrollingCaptureWindow_Save_failed" xml:space="preserve">
+    <value>Failed to save the image</value>
+  </data>
+  <data name="ScrollingCaptureWindow_Save_title" xml:space="preserve">
+    <value>Save scrolling capture</value>
+  </data>
+  <data name="ScrollingCaptureWindow_Starting" xml:space="preserve">
+    <value>Preparing capture...</value>
+  </data>
 </root>

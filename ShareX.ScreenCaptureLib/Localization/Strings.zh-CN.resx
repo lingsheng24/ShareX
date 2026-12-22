@@ -565,4 +565,55 @@
   <data name="ScrollingCaptureWindow_Upload_Save" xml:space="preserve">
     <value>上传 / 保存</value>
   </data>
+  <data name="ScrollingCaptureWindow_Drag_hint" xml:space="preserve">
+    <value>在框内按住拖动滚动画面</value>
+  </data>
+  <data name="ScrollingCaptureWindow_Confirm" xml:space="preserve">
+    <value>完成</value>
+  </data>
+  <data name="ScrollingCaptureWindow_Captured_height" xml:space="preserve">
+    <value>已捕获高度：{0} px</value>
+  </data>
+  <data name="ScrollingCaptureWindow_Reached_bottom" xml:space="preserve">
+    <value>已到达底部</value>
+  </data>
+  <data name="ScrollingCaptureWindow_Reached_top" xml:space="preserve">
+    <value>已到达顶部</value>
+  </data>
+  <data name="ScrollingCaptureWindow_Selecting_region" xml:space="preserve">
+    <value>请框选要滚动的区域...</value>
+  </data>
+  <data name="ScrollingCaptureWindow_Ready_to_drag" xml:space="preserve">
+    <value>框选完成：在框内按住拖动来滚动画面，完成后点「完成」</value>
+  </data>
+  <data name="ScrollingCaptureWindow_Cancelled" xml:space="preserve">
+    <value>已取消滚动截图</value>
+  </data>
+  <data name="ScrollingCaptureWindow_Prompt_title" xml:space="preserve">
+    <value>截图范围已确认，请选择下一步：</value>
+  </data>
+  <data name="ScrollingCaptureWindow_Save" xml:space="preserve">
+    <value>保存</value>
+  </data>
+  <data name="ScrollingCaptureWindow_Upload" xml:space="preserve">
+    <value>上传</value>
+  </data>
+  <data name="ScrollingCaptureWindow_Close" xml:space="preserve">
+    <value>关闭</value>
+  </data>
+  <data name="ScrollingCaptureWindow_Saved_to" xml:space="preserve">
+    <value>已保存到：{0}</value>
+  </data>
+  <data name="ScrollingCaptureWindow_Copied" xml:space="preserve">
+    <value>已复制到剪贴板</value>
+  </data>
+  <data name="ScrollingCaptureWindow_Save_failed" xml:space="preserve">
+    <value>保存失败</value>
+  </data>
+  <data name="ScrollingCaptureWindow_Save_title" xml:space="preserve">
+    <value>保存滚动截图</value>
+  </data>
+  <data name="ScrollingCaptureWindow_Starting" xml:space="preserve">
+    <value>正在准备捕获...</value>
+  </data>
 </root>
