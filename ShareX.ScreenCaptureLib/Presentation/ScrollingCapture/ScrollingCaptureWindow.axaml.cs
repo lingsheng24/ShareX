@@ -64,6 +64,7 @@ public partial class ScrollingCaptureWindow : Window
     private bool _manualActive;
     private bool _confirming;
     private int _pendingDy;
+    private int _pendingWheelSteps;
     private double _pixelsPerStep = 64;
     private int _lastDirection;
     private bool _bottomReached;
@@ -212,6 +213,7 @@ public partial class ScrollingCaptureWindow : Window
             }
 
             _pendingDy = 0;
+            _pendingWheelSteps = 0;
             _pixelsPerStep = 64;
             _lastDirection = 0;
             _bottomReached = false;
@@ -267,6 +269,7 @@ public partial class ScrollingCaptureWindow : Window
 
                 bool dragging = state.IsDragging;
                 int dy = state.TakeDelta();
+                int wheelNotches = state.TakeWheelNotches();
 
                 if (dragging && !wasDragging)
                 {
@@ -276,9 +279,26 @@ public partial class ScrollingCaptureWindow : Window
 
                 wasDragging = dragging;
 
-                if (dy != 0)
+                if (wheelNotches != 0)
                 {
+                    // Wheel away from the user (positive notch) scrolls towards the top, towards the user scrolls down.
+                    int wheelDirection = wheelNotches < 0 ? -1 : 1;
+
+                    if (_lastDirection != 0 && wheelDirection != _lastDirection)
+                    {
+                        _bottomReached = false;
+                        _topReached = false;
+                    }
+
+                    _lastDirection = wheelDirection;
+
+                    if (!((wheelDirection < 0 && _bottomReached) || (wheelDirection > 0 && _topReached)))
+                    {
+                        // One notch equals one scroll step; the capture loop replays each step through the configured method.
+                        _pendingWheelSteps -= wheelNotches;
+                    }
                 }
+
                 if (dy != 0)
                 {
                     _pendingDy += dy;
@@ -297,6 +317,22 @@ public partial class ScrollingCaptureWindow : Window
                     if ((direction < 0 && _bottomReached) || (direction > 0 && _topReached))
                     {
                         _pendingDy = 0;
+                    }
+                }
+
+                if (_pendingWheelSteps != 0)
+                {
+                    bool wheelDown = _pendingWheelSteps > 0;
+
+                    if ((wheelDown && _bottomReached) || (!wheelDown && _topReached))
+                    {
+                        _pendingWheelSteps = 0;
+                    }
+                    else
+                    {
+                        _pendingWheelSteps += wheelDown ? -1 : 1;
+                        await PerformScrollStepAsync(wheelDown, token);
+                        continue;
                     }
                 }
 
@@ -358,7 +394,10 @@ public partial class ScrollingCaptureWindow : Window
                     }
 
                     _pendingDy = 0;
-                    _regionWindow?.UpdateProgress(outcome.ResultHeight, Localization.Strings.ScrollingCaptureWindow_Reached_bottom);
+                    _pendingWheelSteps = 0;
+                    _regionWindow?.UpdateProgress(outcome.ResultHeight, scrollDown
+                        ? Localization.Strings.ScrollingCaptureWindow_Reached_bottom
+                        : Localization.Strings.ScrollingCaptureWindow_Reached_top);
                     break;
 
                 case ScrollingCaptureStepResult.NotOverlapping:
