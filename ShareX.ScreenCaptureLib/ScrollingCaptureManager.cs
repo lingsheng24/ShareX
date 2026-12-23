@@ -149,10 +149,15 @@ namespace ShareX.ScreenCaptureLib
                 scrollTarget = selectedWindow.Handle;
             }
 
-            // The selection only picks the scroll target and the pointer hot spot. The stitched image covers the whole
-            // target window so whatever the window scrolls into view is captured, not just the selected slice.
-            Rectangle windowRect = selectedWindow.Rectangle;
-            captureRectangle = Rectangle.Intersect(CaptureHelpers.GetScreenBounds(), windowRect);
+            // The stitched image covers exactly the region the user outlined: the selection clamped to the target
+            // window and the visible screen, so fixed chrome such as title bars and toolbars around the frame is
+            // never stitched in.
+            Rectangle captureBounds = Rectangle.Intersect(selectedWindow.Rectangle, CaptureHelpers.GetScreenBounds());
+            captureRectangle = Rectangle.Intersect(selectedRectangle, captureBounds);
+            if (captureRectangle.Width <= 0 || captureRectangle.Height <= 0)
+            {
+                captureRectangle = Rectangle.Intersect(selectedRectangle, CaptureHelpers.GetScreenBounds());
+            }
             if (captureRectangle.Width <= 0 || captureRectangle.Height <= 0)
             {
                 captureRectangle = selectedRectangle;
