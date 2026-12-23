@@ -291,9 +291,9 @@ public partial class ScrollingCaptureRegionWindow : Window
             return;
         }
 
-        // The full-window capture reads the screen with BitBlt; exclude this frame and its control bar so the
-        // captured frames only contain the target window, never the overlay chrome. Requires Windows 10 2004+;
-        // older builds simply keep the overlay visible in captures.
+        // The frame capture reads the screen with BitBlt; exclude this frame and its control bar so the captured
+        // frames never include the overlay chrome. Requires Windows 10 2004+; older builds simply keep the overlay
+        // visible in captures.
         try
         {
             SetWindowDisplayAffinity(handle, WdaExcludeFromCapture);
